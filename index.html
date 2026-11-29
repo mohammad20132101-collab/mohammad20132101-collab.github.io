@@ -347,6 +347,16 @@ body.light-theme .theme-opt{border-color:#cbd5e1}
 .pf-play{padding:7px 16px;font-size:12.5px;border-radius:999px}
 .pf-rm{padding:0;width:32px;height:32px;border-radius:50%;background:transparent;color:var(--star-active);border:1px solid var(--bd,rgba(128,128,128,.3));font-size:15px}
 .pf-empty{margin:0;padding:18px;border-radius:14px;border:1px dashed var(--bd,rgba(128,128,128,.35));color:var(--text-muted);font-size:13.5px;text-align:center}
+#frBody .friend-card{align-items:flex-start;padding:13px 14px}
+#frBody .friend-meta{flex:1;min-width:0}
+#frBody .friend-meta>b{display:block;font-size:15px;margin:1px 0 9px}
+#frBody .friend-stats{display:flex;flex-wrap:wrap;gap:6px}
+#frBody .friend-stat{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;background:rgba(128,128,128,.14);font-size:11px;font-weight:600;white-space:nowrap}
+#frBody .friend-wait{display:block;color:var(--text-muted);font-size:12px;line-height:1.45;white-space:normal}
+#frBody .friends-intro{margin:0 0 14px;color:var(--text-muted);font-size:13px;line-height:1.5}
+#frBody .friend-stat-self{display:inline-flex;margin-bottom:6px;color:var(--text)}
+#questBody .quest-card{padding:13px 14px}
+#questBody .quest-card .pf-play:disabled{opacity:.75}
 body:not(.in-app) #profBtn,body:not(.in-app) #menuPop button[onclick*="shop.html"],body:not(.in-app) #menuPop button[onclick*="openQuests"]{display:none}
 @media (max-width:760px){.pf-layout{grid-template-columns:1fr}.pf-panel{height:92vh}.pf-scroll{padding:18px 16px 24px}}
 .input-group textarea{padding:12px 16px;width:100%;box-sizing:border-box;border-radius:var(--r-btn);border:1px solid rgba(255,255,255,.1);background:var(--input-bg);color:var(--input-text);font:inherit;font-size:15px;outline:none;resize:vertical}
@@ -1738,7 +1748,7 @@ window.RIFT_CAT = { get: id => ({
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, query, orderBy, where, limit, setDoc, updateDoc, writeBatch, increment, addDoc, collection, serverTimestamp, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, query, orderBy, where, limit, setDoc, updateDoc, writeBatch, increment, addDoc, collection, serverTimestamp, onSnapshot } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD2XQWUKM4SQO8azXkm2XwG_e9ZQWpYJi0",
@@ -2246,6 +2256,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     themeOverlay.classList.remove("is-open");
     profOv.classList.remove("is-open");
+    qOv.classList.remove("is-open"); if (qClaimUnsub) { qClaimUnsub(); qClaimUnsub = null; }
     const ro = document.getElementById("reqOverlay"); if (ro) ro.classList.remove("is-open");
     const fro = document.getElementById("frOverlay"); if (fro) { fro.classList.remove("is-open"); stopFriendSync(); }
   }
@@ -2270,6 +2281,7 @@ window.playGameOfDay = function () {
 
 window.logout = function () {
   stopFriendSync();
+  if (qClaimUnsub) { qClaimUnsub(); qClaimUnsub = null; }
   isGuest = false;
   XPDOC = null;
   EQ = {};
@@ -2386,7 +2398,7 @@ const QS = [["dp3", "d", "Play 3 games", 3, 30], ["ddiff3", "d", "Play 3 differe
   ["wp15", "w", "Play 15 games", 15, 100], ["wdiff7", "w", "Try 7 different games", 7, 100], ["wdq5", "w", "Claim 5 daily quests", 5, 80], ["wseason", "w", "Seasonal: play 10 games", 10, 120]];
 const qDay = () => Math.floor(Date.now() / 864e5), qWk = () => Math.floor((qDay() + 3) / 7);
 const qCid = id => (id[0] === "d" ? "d" + qDay() : "w" + qWk()) + "_" + id;
-let CL = new Set();
+let CL = new Set(), QBusy = new Set(), qClaimUnsub = null, qClaimsReady = false;
 document.body.insertAdjacentHTML("beforeend", `<div class="glass-modal-overlay" id="questOverlay"><div class="glass-modal" style="max-width:460px"><div class="glass-card-inner"><div class="glass-layer"></div><div class="glass-content" id="questBody" style="text-align:left;max-height:85vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg-solid)"></div></div></div></div>`);
 const qOv = document.getElementById("questOverlay"), qBody = document.getElementById("questBody");
 function qProg(id) {
@@ -2398,29 +2410,53 @@ function qProg(id) {
 function qRender() {
   qBody.innerHTML = `<div class="pf-top"><h3>📜 Quests</h3><button class="pf-x" data-close aria-label="Close">✕</button></div>` + ["d", "w"].map(t =>
     `<h4 class="pf-lbl" style="margin:14px 0 8px">${t === "d" ? "Daily · resets 00:00 UTC" : "Weekly · resets Monday 00:00 UTC"}</h4><div class="pf-list">` + QS.filter(a => a[1] === t && (a[0] !== "wseason" || CFG.season)).map(a => {
-      const p = Math.min(qProg(a[0]), a[3]), done = p >= a[3], got = CL.has(qCid(a[0]));
-      return `<div class="pf-row" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[2]}<br><small style="color:var(--text-muted)">${p} / ${a[3]} · +${a[4]} XP</small></span><button class="pf-play" data-q="${a[0]}"${done && !got ? "" : " disabled"}>${got ? "Claimed" : done ? "Claim" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[3] * 100}%"></i></div></div>`;
+      const p = Math.min(qProg(a[0]), a[3]), done = p >= a[3], cid = qCid(a[0]), got = CL.has(cid), busy = QBusy.has(cid);
+      return `<div class="pf-row quest-card" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[2]}<br><small style="color:var(--text-muted)">${p} / ${a[3]} · +${a[4]} XP</small></span><button class="pf-play" data-q="${a[0]}"${done && !got && !busy && qClaimsReady ? "" : " disabled"}>${got ? "Done" : busy ? "Claiming…" : !qClaimsReady ? "Checking…" : done ? "Claim XP" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[3] * 100}%"></i></div></div>`;
     }).join("") + "</div>").join("");
 }
 window.openQuests = async function () {
   if (isGuest) { showGlassModal("Quests need an account.", { title: "Account Required", icon: "📜" }); return; }
-  qRender(); qOv.classList.add("is-open");
-  try { const s = await getDocs(collection(db, "quests", auth.currentUser.uid, "claims")); CL = new Set(s.docs.map(d => d.id)); qRender(); } catch (e) { console.error(e); }
+  qClaimsReady = false; qRender(); qOv.classList.add("is-open");
+  if (qClaimUnsub) qClaimUnsub();
+  qClaimUnsub = onSnapshot(collection(db, "quests", auth.currentUser.uid, "claims"), s => {
+    CL = new Set(s.docs.map(d => d.id)); qClaimsReady = true; qRender();
+  }, e => { console.error("quest claims", e); qClaimsReady = false; qRender(); showGlassModal("Couldn't load quest status. Check that the latest Firestore rules are published.", { title: "Quests unavailable", icon: "⚠️" }); });
 };
-qOv.addEventListener("click", async e => {
-  if (e.target === qOv || e.target.closest("[data-close]")) { qOv.classList.remove("is-open"); return; }
-  const b = e.target.closest("[data-q]"); if (!b || b.disabled) return;
-  const x = QS.find(a => a[0] === b.dataset.q), c = qCid(x[0]), r = x[4], u = auth.currentUser;
-  if (!XPDOC) { await xpSync(); if (!XPDOC) return; }
-  b.disabled = true;
+async function commitQuestClaim(x, c, r, kind) {
+  const u = auth.currentUser;
+  if (!u || CL.has(c) || QBusy.has(c)) { qRender(); return; }
+  QBusy.add(c); qRender();
   try {
+    if (!XPDOC) await xpSync();
+    if (!XPDOC) throw new Error("XP_NOT_READY");
     const w = writeBatch(db);
     w.update(doc(db, "xp", u.uid), { lifetime: increment(r), claim: c, updated: serverTimestamp() });
     w.set(doc(db, "quests", u.uid, "claims", c), { q: x[0], reward: r, at: serverTimestamp() });
-    w.set(doc(collection(db, "xp", u.uid, "ledger")), { type: "earn", amount: r, reason: "Quest: " + x[2], at: serverTimestamp() });
-    await w.commit(); CL.add(c); XPDOC.lifetime += r;
-  } catch (er) { console.error(er); showGlassModal("Couldn't claim. Try again.", { title: "Error", icon: "⚠️" }); }
-  qRender();
+    w.set(doc(collection(db, "xp", u.uid, "ledger")), { type: "earn", amount: r, reason: kind + ": " + x[2], at: serverTimestamp() });
+    await w.commit();
+    CL.add(c); XPDOC.lifetime += r;
+  } catch (er) {
+    console.error("quest claim", er);
+    try {
+      const existing = await getDoc(doc(db, "quests", u.uid, "claims", c));
+      if (existing.exists()) {
+        CL.add(c); XPDOC = null; await xpSync();
+      } else if (er.code === "permission-denied") {
+        showGlassModal("Firestore blocked this claim. Publish the latest Firestore rules, then reopen Quests.", { title: "Claim blocked", icon: "⚠️" });
+      } else {
+        showGlassModal("The claim didn't save. Check your connection and try again.", { title: "Claim not saved", icon: "⚠️" });
+      }
+    } catch (readError) {
+      console.error("quest claim check", readError);
+      showGlassModal("Couldn't confirm the claim. Check your connection and reopen Quests.", { title: "Claim status unknown", icon: "⚠️" });
+    }
+  } finally { QBusy.delete(c); qRender(); }
+}
+qOv.addEventListener("click", async e => {
+  if (e.target === qOv || e.target.closest("[data-close]")) { qOv.classList.remove("is-open"); if (qClaimUnsub) { qClaimUnsub(); qClaimUnsub = null; } return; }
+  const b = e.target.closest("[data-q]"); if (!b || b.disabled) return;
+  const x = QS.find(a => a[0] === b.dataset.q), c = qCid(x[0]);
+  await commitQuestClaim(x, c, x[4], "Quest");
 });
 async function flushStats() {
   const u = auth.currentUser; let q;
@@ -2701,11 +2737,11 @@ window.surpriseMe = function () {
 };
 /* ===== FRIENDS: LIVE LISTS, STATS, AND GAME RECOMMENDATIONS ===== */
 let myFriendUsername = "", frSearchResult = null, frSearchMessage = "", frUnsubs = [], frStatUnsubs = new Map();
-let frFriends = [], frIncoming = [], frOutgoing = [], frRecommendations = [], frStats = {}, frRecommendTarget = "";
+let frFriends = [], frIncoming = [], frOutgoing = [], frStats = {};
 function stopFriendSync() {
   frUnsubs.forEach(unsub => unsub()); frUnsubs = [];
   frStatUnsubs.forEach(unsub => unsub()); frStatUnsubs.clear();
-  frFriends = []; frIncoming = []; frOutgoing = []; frRecommendations = []; frStats = {}; frRecommendTarget = "";
+  frFriends = []; frIncoming = []; frOutgoing = []; frStats = {};
 }
 async function syncOwnFriendStats() {
   const u = auth.currentUser; if (!u || isGuest) return;
@@ -2729,7 +2765,7 @@ function watchFriendStats() {
     const unsub = onSnapshot(doc(db, "friendStats", uid), snap => {
       frStats[uid] = snap.exists() ? snap.data() : null;
       if (frOv.classList.contains("is-open")) frRender();
-    }, e => { console.error("friend stats", e); frStats[uid] = null; });
+    }, e => { console.error("friend stats", e); frStats[uid] = { error: true }; if (frOv.classList.contains("is-open")) frRender(); });
     frStatUnsubs.set(uid, unsub);
   }
 }
@@ -2746,9 +2782,6 @@ function startFriendSync() {
   frUnsubs.push(onSnapshot(query(collection(db, "friendReqs"), where("from", "==", u.uid)), snap => {
     frOutgoing = snap.docs.map(d => ({ id: d.id, ...d.data() })); frRender();
   }, e => console.error("outgoing requests sync", e)));
-  frUnsubs.push(onSnapshot(collection(db, "friendRecs", u.uid, "items"), snap => {
-    frRecommendations = snap.docs.map(d => ({ id: d.id, ...d.data() })); frRender();
-  }, e => console.error("recommendations sync", e)));
   syncOwnFriendStats();
 }
 setInterval(() => { if (auth.currentUser && !isGuest) syncOwnFriendStats(); }, 60000);
@@ -2827,24 +2860,23 @@ function frRender() {
   const usernamePrompt = myFriendUsername ? "" : `<div class="pf-empty" style="margin:12px 0">Make a username first in your <b>Profile</b> so friends can search for you.<br><button class="pf-play" data-open-profile style="margin-top:8px">Open Profile</button></div>`;
   const searchCard = frSearchResult ? `<div class="pf-row" style="margin-top:8px"><span>@${esc(frSearchResult.username)}</span><button class="pf-play" data-send="1">Send request</button></div>` : "";
   const friendRows = frFriends.length ? frFriends.map(f => {
-    const st = frStats[f.uid], statText = st === null ? "Stats not synced yet" : st
-      ? `Level ${st.level} · ${Number(st.xp || 0).toLocaleString()} XP · ${st.games} games · ${st.streak} day streak · ${st.achievements} achievements`
-      : "Loading stats…";
-    return `<div class="pf-row" style="flex-wrap:wrap"><span style="flex:1 1 62%">@${esc(f.name || "player")}<br><small style="color:var(--text-muted)">${esc(statText)}</small></span><button class="pf-play" data-recommend-to="${esc(f.uid)}">Recommend a game</button><button class="pf-rm" data-rm="${esc(f.uid)}" title="Remove friend">✕</button></div>`;
+    const st = frStats[f.uid];
+    const statContent = st && st.error
+      ? `<small class="friend-wait">Stats couldn't load. Check that the latest Firestore rules are published.</small>`
+      : st === null
+        ? `<small class="friend-wait">Stats appear after @${esc(f.name || "friend")} opens the latest Rift Hub update.</small>`
+        : st
+        ? `<div class="friend-stats"><span class="friend-stat">Lv ${Number(st.level) || 1}</span><span class="friend-stat">${Number(st.xp || 0).toLocaleString()} XP</span><span class="friend-stat">${Number(st.games || 0)} games</span><span class="friend-stat">🔥 ${Number(st.streak || 0)} days</span><span class="friend-stat">🏆 ${Number(st.achievements || 0)}</span></div>`
+        : `<small class="friend-wait">Loading stats…</small>`;
+    return `<div class="pf-row friend-card"><div class="friend-meta"><b>@${esc(f.name || "player")}</b>${statContent}</div><button class="pf-rm" data-rm="${esc(f.uid)}" title="Remove friend" aria-label="Remove @${esc(f.name || "friend")}">✕</button></div>`;
   }).join("") : `<p class="pf-empty">No friends yet. Search for a username to send a request.</p>`;
-  const target = frFriends.find(f => f.uid === frRecommendTarget);
-  const picker = target ? `<div class="pf-row" style="flex-wrap:wrap;margin:10px 0"><span style="flex:1 1 100%">Tell @${esc(target.name || "player")}: “I like this game, you should try it out!”</span><select id="frRecommendGame" style="flex:1 1 60%;min-width:180px"><option value="">Choose a game…</option>${gamePool.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select><button class="pf-play" data-send-rec>Send</button><button class="pf-rm" data-cancel-rec>Cancel</button><small style="flex:1 1 100%;color:var(--text-muted)">You can recommend each game to this friend once per day.</small></div>` : "";
-  const recommendationRows = frRecommendations.slice().sort((a, b) => (b.at && b.at.toMillis ? b.at.toMillis() : 0) - (a.at && a.at.toMillis ? a.at.toMillis() : 0)).map(r => {
-    const g = gamePool.find(game => game.id === r.game); if (!g) return "";
-    return `<div class="pf-row" style="flex-wrap:wrap"><span style="flex:1 1 60%"><b>@${esc(r.fromName || "friend")}</b> recommends <b>${esc(g.name)}</b><br><small style="color:var(--text-muted)">“I like this game, you should try it out!”</small></span><button class="pf-play" data-play-rec="${esc(g.id)}">Try it</button><button class="pf-rm" data-dismiss-rec="${esc(r.id)}" title="Dismiss">✕</button></div>`;
-  }).join("");
   frBody.innerHTML = `<div class="pf-top"><h3>👥 Friends</h3><button class="pf-x" data-close aria-label="Close">✕</button></div>
+  ${myFriendUsername ? `<p class="friends-intro">Find friends by username. Requests update live, and stats are shared only with accepted friends.</p><div class="friend-stat friend-stat-self">You are @${esc(myFriendUsername)}</div>` : ""}
   ${usernamePrompt}
   ${myFriendUsername ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Find a friend</h4><div class="input-group"><input id="frSearch" maxlength="20" value="${esc(frSearchResult ? frSearchResult.username : "")}" placeholder="Search by username"></div><button data-search>Search</button>${frSearchMessage ? `<small style="display:block;color:var(--text-muted);margin-top:8px">${esc(frSearchMessage)}</small>` : ""}${searchCard}` : ""}
   ${frIncoming.length ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Requests · ${frIncoming.length}</h4><div class="pf-list">${frIncoming.map(r => `<div class="pf-row"><span>@${esc(r.fromName || "player")}</span><button class="pf-play" data-acc="${esc(r.from)}" data-n="${esc(r.fromName || "player")}">Accept</button><button class="pf-rm" data-dec="${esc(r.from)}" title="Decline">✕</button></div>`).join("")}</div>` : ""}
   ${frOutgoing.length ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Sent · ${frOutgoing.length}</h4><div class="pf-list">${frOutgoing.map(r => `<div class="pf-row"><span>@${esc(r.toName || "player")}<br><small style="color:var(--text-muted)">Waiting for acceptance</small></span><button class="pf-rm" data-cancel="${esc(r.to)}">Cancel</button></div>`).join("")}</div>` : ""}
-  ${recommendationRows ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Game recommendations</h4><div class="pf-list">${recommendationRows}</div>` : ""}
-  <h4 class="pf-lbl" style="margin:18px 0 8px">Your friends</h4><div class="pf-list">${friendRows}</div>${picker}`;
+  <h4 class="pf-lbl" style="margin:18px 0 8px">Your friends <small style="font-weight:500;text-transform:none;letter-spacing:0">${frFriends.length}</small></h4><div class="pf-list">${friendRows}</div>`;
 }
 window.openFriends = () => {
   if (isGuest || !auth.currentUser) { showGlassModal("Friends need an account.", { title: "Account Required", icon: "👥" }); return; }
@@ -2885,32 +2917,6 @@ frOv.addEventListener("click", async e => {
       frSearchMessage = `Request sent to @${t.username}.`; frSearchResult = null;
     } catch (er) { console.error("send friend request", er); frSearchMessage = "Couldn't send the request. Refresh and try again."; }
     frRender(); return;
-  }
-  if (e.target.closest("[data-recommend-to]")) { frRecommendTarget = e.target.closest("[data-recommend-to]").dataset.recommendTo; frRender(); return; }
-  if (e.target.closest("[data-cancel-rec]")) { frRecommendTarget = ""; frRender(); return; }
-  if (e.target.closest("[data-send-rec]")) {
-    const target = frFriends.find(f => f.uid === frRecommendTarget), game = gamePool.find(g => g.id === (document.getElementById("frRecommendGame") || {}).value);
-    if (!target || !game) { showGlassModal("Choose a game first.", { title: "Choose a game", icon: "🎮" }); return; }
-    const day = Math.floor(Date.now() / 86400000), rid = u.uid + "_" + game.id + "_" + day;
-    try {
-      await setDoc(doc(db, "friendRecs", target.uid, "items", rid), { from: u.uid, fromName: myFriendUsername, game: game.id, title: game.name, at: serverTimestamp() });
-      frRecommendTarget = "";
-      showGlassModal(`Sent to @${target.name}: “I like this game, you should try it out!”`, { title: "Recommendation sent", icon: "🎮" });
-    } catch (er) {
-      console.error("send game recommendation", er);
-      showGlassModal("Couldn't send. Check that you're still friends and that you haven't sent this game to them today.", { title: "Couldn't send", icon: "⚠️" });
-    }
-    frRender(); return;
-  }
-  if (e.target.closest("[data-play-rec]")) {
-    const game = gamePool.find(g => g.id === e.target.closest("[data-play-rec]").dataset.playRec);
-    if (game) { frOv.classList.remove("is-open"); stopFriendSync(); window.openGame(game.page, game.name); }
-    return;
-  }
-  if (e.target.closest("[data-dismiss-rec]")) {
-    const id = e.target.closest("[data-dismiss-rec]").dataset.dismissRec;
-    try { await deleteDoc(doc(db, "friendRecs", u.uid, "items", id)); } catch (er) { console.error("dismiss recommendation", er); }
-    return;
   }
   const accept = e.target.closest("[data-acc]"), decline = e.target.closest("[data-dec]"), cancel = e.target.closest("[data-cancel]"), remove = e.target.closest("[data-rm]"), btn = accept || decline || cancel || remove;
   if (!btn) return;
@@ -2971,8 +2977,8 @@ function evHTML() {
   const ev = curEv(); if (!ev) return "";
   const s = evState(ev), ends = new Date(); 
   return `<h4 class="pf-lbl" style="margin:14px 0 8px">${ev.n} · limited time</h4><div class="pf-list">` + ev.q.map(a => {
-    const p = Math.min(a[4] ? s.p.length : s.n, a[2]), done = p >= a[2], got = CL.has("e_" + a[0] + "_" + evKey(ev).slice(ev.id.length));
-    return `<div class="pf-row" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[1]}<br><small style="color:var(--text-muted)">${p} / ${a[2]} · +${a[3]} XP</small></span><button class="pf-play" data-ev="${a[0]}"${done && !got ? "" : " disabled"}>${got ? "Claimed" : done ? "Claim" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[2] * 100}%"></i></div></div>`;
+    const p = Math.min(a[4] ? s.p.length : s.n, a[2]), done = p >= a[2], cid = "e_" + a[0] + "_" + evKey(ev).slice(ev.id.length), got = CL.has(cid), busy = QBusy.has(cid);
+    return `<div class="pf-row quest-card" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[1]}<br><small style="color:var(--text-muted)">${p} / ${a[2]} · +${a[3]} XP</small></span><button class="pf-play" data-ev="${a[0]}"${done && !got && !busy && qClaimsReady ? "" : " disabled"}>${got ? "Done" : busy ? "Claiming…" : !qClaimsReady ? "Checking…" : done ? "Claim XP" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[2] * 100}%"></i></div></div>`;
   }).join("") + "</div>";
 }
 const _qr = qRender;
@@ -2980,17 +2986,8 @@ qRender = function () { _qr(); qBody.insertAdjacentHTML("beforeend", evHTML()); 
 qOv.addEventListener("click", async e => {
   const b = e.target.closest("[data-ev]"); if (!b || b.disabled) return;
   const ev = curEv(), u = auth.currentUser; if (!ev || !u) return;
-  const x = ev.q.find(a => a[0] === b.dataset.ev), c = "e_" + x[0] + "_" + evKey(ev).slice(ev.id.length), r = x[3];
-  if (!XPDOC) { await xpSync(); if (!XPDOC) return; }
-  b.disabled = true;
-  try {
-    const w = writeBatch(db);
-    w.update(doc(db, "xp", u.uid), { lifetime: increment(r), claim: c, updated: serverTimestamp() });
-    w.set(doc(db, "quests", u.uid, "claims", c), { q: x[0], reward: r, at: serverTimestamp() });
-    w.set(doc(collection(db, "xp", u.uid, "ledger")), { type: "earn", amount: r, reason: "Event: " + x[1], at: serverTimestamp() });
-    await w.commit(); CL.add(c); XPDOC.lifetime += r;
-  } catch (er) { console.error(er); showGlassModal("Couldn't claim. Try again.", { title: "Error", icon: "⚠️" }); }
-  qRender();
+  const x = ev.q.find(a => a[0] === b.dataset.ev), c = "e_" + x[0] + "_" + evKey(ev).slice(ev.id.length);
+  await commitQuestClaim([x[0], "e", x[1], x[2], x[3]], c, x[3], "Event");
 });
 (() => {
   const ev = curEv();
