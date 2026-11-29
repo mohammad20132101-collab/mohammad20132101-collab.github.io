@@ -136,8 +136,9 @@ body.light-theme .game-card.locked-card button:not(.fav-btn) { background: rgba(
 .game-info { padding: 30px 25px; }
 .game-info h3 { margin: 0 0 16px 0; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
 .game-info button { width: auto; min-width: 120px; }
-.game-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
-.game-info .game-actions .game-copy-button{min-width:0;padding:10px 13px;font-size:12.5px}
+.game-copy-button{position:absolute;top:16px;left:16px;z-index:10;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:32px;height:32px;min-width:32px!important;padding:0!important;border-radius:50%;background:rgba(0,0,0,.32)!important;color:var(--text-main)!important;border:1px solid rgba(255,255,255,.18)!important;font-size:15px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
+.game-copy-button:hover{transform:scale(1.06);opacity:1}
+body.light-theme .game-copy-button{background:rgba(255,255,255,.72)!important;color:#334155!important;border-color:rgba(0,0,0,.15)!important}
 #gameCopyToast{position:fixed;left:50%;bottom:24px;z-index:1600;padding:10px 16px;border-radius:999px;background:var(--bg-solid);border:1px solid var(--bd,rgba(255,255,255,.16));color:var(--text-main);box-shadow:0 10px 30px rgba(0,0,0,.3);opacity:0;transform:translate(-50%,10px);pointer-events:none;transition:opacity .18s,transform .18s}
 #gameCopyToast.show{opacity:1;transform:translate(-50%,0)}
 .playtime-overlay .glass-modal{width:92%;max-width:720px}
@@ -2598,7 +2599,7 @@ async function copyGameLink(page, button) {
     }
     const toast = document.getElementById("gameCopyToast"); toast.textContent = "🔗 Game link copied"; toast.classList.add("show");
     clearTimeout(window._riftCopyToastTimer); window._riftCopyToastTimer = setTimeout(() => toast.classList.remove("show"), 1900);
-    button.textContent = "Copied!"; setTimeout(() => { if (button.isConnected) button.textContent = "🔗 Copy link"; }, 1500);
+    button.textContent = "✓"; button.setAttribute("aria-label", "Game link copied"); setTimeout(() => { if (button.isConnected) { button.textContent = "⧉"; button.setAttribute("aria-label", `Copy link to ${button.dataset.copyName || "game"}`); } }, 1500);
   } catch (e) { console.error("copy game link", e); showGlassModal("Couldn't copy the link. Try copying it from the address bar.", { title: "Copy failed", icon: "⚠️" }); }
 }
 function installCopyGameButtons(root = document) {
@@ -2610,10 +2611,9 @@ function installCopyGameButtons(root = document) {
     const match = (play.getAttribute("onclick") || "").match(/window\.(?:openGame|openExclusive|openExternal)\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]/);
     if (!match) return;
     card.dataset.copyReady = "1";
-    const row = document.createElement("div"); row.className = "game-actions";
-    play.parentNode.insertBefore(row, play); row.appendChild(play);
-    const copy = document.createElement("button"); copy.type = "button"; copy.className = "game-copy-button"; copy.textContent = "🔗 Copy link";
-    copy.dataset.copyPage = match[1]; copy.dataset.copyName = match[2]; copy.setAttribute("aria-label", `Copy link to ${match[2]}`); row.appendChild(copy);
+    const copy = document.createElement("button"); copy.type = "button"; copy.className = "game-copy-button"; copy.textContent = "⧉";
+    copy.dataset.copyPage = match[1]; copy.dataset.copyName = match[2]; copy.setAttribute("aria-label", `Copy link to ${match[2]}`); copy.title = `Copy link to ${match[2]}`;
+    (card.querySelector(".glass-card-inner") || card).appendChild(copy);
   });
 }
 installCopyGameButtons();
