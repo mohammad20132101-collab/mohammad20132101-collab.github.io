@@ -2466,6 +2466,8 @@ function qRender() {
       return `<div class="pf-row quest-card" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[2]}<br><small style="color:var(--text-muted)">${p} / ${a[3]} · +${a[4]} XP</small></span><button class="pf-play" data-q="${a[0]}"${done && !got && !busy && qClaimsReady ? "" : " disabled"}>${got ? "Done" : busy ? "Claiming…" : !qClaimsReady ? "Checking…" : done ? "Claim XP" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[3] * 100}%"></i></div></div>`;
     }).join("") + "</div>").join("");
 }
+window.addEventListener("pageshow", () => { if (qOv.classList.contains("is-open")) qRender(); });
+window.addEventListener("storage", e => { if (e.key === "riftQ" && qOv.classList.contains("is-open")) qRender(); });
 window.openQuests = async function () {
   if (isGuest) { showGlassModal("Quests need an account.", { title: "Account Required", icon: "📜" }); return; }
   qClaimsReady = false; qRender(); qOv.classList.add("is-open");
@@ -2536,7 +2538,12 @@ function trackQuest(page) {
   q.dn++; q.wn++;
   if (!q.dp.includes(page)) q.dp.push(page);
   if (!q.wp.includes(page)) q.wp.push(page);
-  if (["puzzle", "word"].includes(categoryMap[(gamePool.find(g => g.page === page) || {}).id])) q.dg = 1;
+  const pagePath = String(page || "").split(/[?#]/)[0].split("/").pop().toLowerCase();
+  const pageId = pagePath.replace(/\.html?$/i, "");
+  const game = gamePool.find(g => String(g.page).toLowerCase() === pagePath);
+  const card = [...document.querySelectorAll("#mainGameGrid .game-card")].find(c => String(c.dataset.name || "").toLowerCase() === String(game?.id || pageId).toLowerCase());
+  const gameCategory = categoryMap[game?.id] || categoryMap[pageId] || card?.dataset.category || "";
+  if (gameCategory === "puzzle" || gameCategory === "word") q.dg = 1;
   try { const pq = JSON.parse(localStorage.getItem("riftPQ")) || {}, e = gamePool.find(g => g.page === page), k = day + "|" + (e ? e.id : page.replace(".html", "")); pq[k] = (pq[k] || 0) + 1; localStorage.setItem("riftPQ", JSON.stringify(pq)); } catch (e2) {}
   trackEv(page);
   localStorage.setItem("riftQ", JSON.stringify(q));
