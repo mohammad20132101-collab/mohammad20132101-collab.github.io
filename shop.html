@@ -270,7 +270,12 @@ function render() {
     renderPv(); return;
   }
   if (tab === "history") {
-    $("grid").innerHTML = (LOG || []).map(l => `<div class="it" style="grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center;--rc:${l.type === "spend" ? "#ef4444" : "#34d399"}"><span>${esc(l.reason)}<br><small style="color:var(--muted)">${l.at ? l.at.toDate().toLocaleString() : ""}</small></span><b>${l.type === "spend" ? "-" : l.amount < 0 ? "" : "+"}${l.amount} XP</b></div>`).join("") || `<p class="note" style="grid-column:1/-1">${LOG ? "No transactions yet." : "Loading..."}</p>`;
+    $("grid").innerHTML = (LOG || []).map(l => {
+      const amount = Number(l.amount) || 0;
+      const negative = l.type === "spend" || amount < 0;
+      const color = negative ? "#ef4444" : "#34d399";
+      return `<div class="it" style="grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center;--rc:${color}"><span>${esc(l.reason)}<br><small style="color:var(--muted)">${l.at ? l.at.toDate().toLocaleString() : ""}</small></span><b style="color:var(--rc)">${negative ? "-" : "+"}${Math.abs(amount)} XP</b></div>`;
+    }).join("") || `<p class="note" style="grid-column:1/-1">${LOG ? "No transactions yet." : "Loading..."}</p>`;
     renderPv(); return;
   }
   $("grid").innerHTML = C.items.filter(i => catOf(i) === tab).sort((a, b) => "crel".indexOf(a.r) - "crel".indexOf(b.r) || a.p - b.p).map(it => {
