@@ -136,6 +136,23 @@ body.light-theme .game-card.locked-card button:not(.fav-btn) { background: rgba(
 .game-info { padding: 30px 25px; }
 .game-info h3 { margin: 0 0 16px 0; font-size: 21px; font-weight: 600; letter-spacing: -0.01em; }
 .game-info button { width: auto; min-width: 120px; }
+.game-actions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap}
+.game-info .game-actions .game-copy-button{min-width:0;padding:10px 13px;font-size:12.5px}
+#gameCopyToast{position:fixed;left:50%;bottom:24px;z-index:1600;padding:10px 16px;border-radius:999px;background:var(--bg-solid);border:1px solid var(--bd,rgba(255,255,255,.16));color:var(--text-main);box-shadow:0 10px 30px rgba(0,0,0,.3);opacity:0;transform:translate(-50%,10px);pointer-events:none;transition:opacity .18s,transform .18s}
+#gameCopyToast.show{opacity:1;transform:translate(-50%,0)}
+.playtime-overlay .glass-modal{width:92%;max-width:720px}
+.playtime-content{max-height:85vh;overflow-y:auto;padding:24px!important;text-align:left!important}
+.playtime-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.playtime-head h3{margin:0;font-size:22px}
+.playtime-sub{margin:0 0 18px;color:var(--text-muted);font-size:13px;line-height:1.5}
+.playtime-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.playtime-total{padding:14px;border-radius:15px;background:var(--input-bg);border:1px solid var(--bd,rgba(128,128,128,.2))}
+.playtime-total b{display:block;font-size:21px}.playtime-total small{color:var(--text-muted);font-size:11px}
+.playtime-list{display:flex;flex-direction:column;gap:8px}
+.playtime-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:var(--input-bg);border:1px solid var(--bd,rgba(128,128,128,.2))}
+.playtime-row b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.playtime-row span{flex:none;color:var(--text-muted);font-size:12px;text-align:right}
+.playtime-empty{padding:22px;border:1px dashed var(--bd,rgba(128,128,128,.35));border-radius:14px;color:var(--text-muted);text-align:center;font-size:13px}
 section h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; margin-top: 40px; }
 .section-title-container { display: flex; justify-content: space-between; align-items: center; margin-top: 40px; margin-bottom: 20px; }
 .section-title-container h2 { margin: 0; }
@@ -452,6 +469,7 @@ body.low-power .glass-layer{background:var(--bg-solid)}
     <button id="menuBtn" aria-label="Menu">⚙️</button>
     <div id="menuPop">
       <button id="profBtn" onclick="window.openProfile()">👤 Profile</button>
+      <button onclick="window.openPlaytime()">⏱️ Playtime</button>
       <button onclick="location.href='shop.html'">🛒 Shop</button>
       <button onclick="window.openQuests()">📜 Quests</button>
       <button onclick="window.openFriends()">👥 Friends</button>
@@ -1795,7 +1813,7 @@ const auth = getAuth(app);
 
 /* ===== CLOUD SYNC (cross-device only) ===== */
 const db = getFirestore(app);
-const SYNC_KEYS = ["riftFavs","riftHistory","riftGamesPlayed","riftPlayCounts","riftStreak","riftLastPlayed","riftAch2","riftTheme","riftExternalPlays","riftFootClicks","riftTypingBest","riftTypingBest15","riftTypingBest60","riftQ", "riftFriends", "riftEv"];
+const SYNC_KEYS = ["riftFavs","riftHistory","riftGamesPlayed","riftPlayCounts","riftPlaytime","riftStreak","riftLastPlayed","riftAch2","riftTheme","riftExternalPlays","riftFootClicks","riftTypingBest","riftTypingBest15","riftTypingBest60","riftQ", "riftFriends", "riftEv"];
 const isSynced = k => SYNC_KEYS.includes(k) || k.startsWith("riftProfile:");
 const rawSet = Storage.prototype.setItem;
 let syncReady = false, syncApplying = false, syncTimer;
@@ -2288,6 +2306,7 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     themeOverlay.classList.remove("is-open");
     profOv.classList.remove("is-open");
+    playtimeOverlay.classList.remove("is-open");
     qOv.classList.remove("is-open"); if (qClaimUnsub) { qClaimUnsub(); qClaimUnsub = null; }
     const ro = document.getElementById("reqOverlay"); if (ro) ro.classList.remove("is-open");
     const fro = document.getElementById("frOverlay"); if (fro) { fro.classList.remove("is-open"); stopFriendSync(); }
@@ -2521,6 +2540,87 @@ function trackQuest(page) {
   trackEv(page);
   localStorage.setItem("riftQ", JSON.stringify(q));
 }
+
+/* PLAYTIME: estimate elapsed time between launching a game and returning to the hub. */
+const PLAYTIME_KEY = "riftPlaytime", PLAY_SESSION_KEY = "riftPlaySession";
+function readPlaytime() {
+  try { const v = JSON.parse(localStorage.getItem(PLAYTIME_KEY) || "{}"); return v && typeof v === "object" ? v : {}; }
+  catch (e) { return {}; }
+}
+function fmtPlaytime(seconds) {
+  seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+  if (seconds < 60) return seconds ? "Under 1 min" : "0 min";
+  const mins = Math.floor(seconds / 60), hours = Math.floor(mins / 60), rem = mins % 60;
+  return hours ? `${hours} hr${hours === 1 ? "" : "s"}${rem ? ` ${rem} min` : ""}` : `${mins} min`;
+}
+function startPlaytimeSession(page, name) {
+  const poolEntry = gamePool.find(g => g.page === page), id = poolEntry ? poolEntry.id : String(page).replace(/[?#].*$/, "").split("/").pop().replace(/\.html?$/i, "");
+  try { localStorage.setItem(PLAY_SESSION_KEY, JSON.stringify({ id, page, name, startedAt: Date.now() })); } catch (e) {}
+}
+function finishPendingPlaytime() {
+  let session;
+  try { session = JSON.parse(localStorage.getItem(PLAY_SESSION_KEY) || "null"); } catch (e) {}
+  if (!session || !Number.isFinite(Number(session.startedAt))) return;
+  localStorage.removeItem(PLAY_SESSION_KEY);
+  const elapsed = Math.floor((Date.now() - Number(session.startedAt)) / 1000);
+  // Ignore stale launch records (for example, if the game tab was closed overnight).
+  if (elapsed < 5 || elapsed > 8 * 60 * 60) return;
+  const all = readPlaytime(), id = String(session.id || session.page || "game");
+  const old = all[id] && typeof all[id] === "object" ? all[id] : {};
+  all[id] = { name: String(session.name || "Game").slice(0, 60), page: String(session.page || ""), seconds: Math.max(0, Number(old.seconds) || 0) + elapsed, sessions: Math.max(0, Number(old.sessions) || 0) + 1, lastPlayed: Date.now() };
+  localStorage.setItem(PLAYTIME_KEY, JSON.stringify(all));
+}
+window.addEventListener("pageshow", finishPendingPlaytime);
+finishPendingPlaytime();
+
+document.body.insertAdjacentHTML("beforeend", `<div class="glass-modal-overlay playtime-overlay" id="playtimeOverlay"><div class="glass-modal"><div class="glass-card-inner"><div class="glass-layer"></div><div class="glass-content playtime-content" id="playtimeBody"></div></div></div></div><div id="gameCopyToast" role="status" aria-live="polite"></div>`);
+const playtimeOverlay = document.getElementById("playtimeOverlay"), playtimeBody = document.getElementById("playtimeBody");
+function renderPlaytime() {
+  const all = readPlaytime(), rows = Object.entries(all).filter(([,v]) => Number(v?.seconds) > 0).sort((a,b) => (Number(b[1].seconds)||0) - (Number(a[1].seconds)||0));
+  const seconds = rows.reduce((sum, [,v]) => sum + (Number(v.seconds)||0), 0), sessions = rows.reduce((sum, [,v]) => sum + (Number(v.sessions)||0), 0);
+  playtimeBody.innerHTML = `<div class="playtime-head"><h3>⏱️ Playtime</h3><button class="pf-x" data-close-playtime aria-label="Close">✕</button></div>
+    <p class="playtime-sub">Saved on this device and synced to your account when signed in. Playtime is estimated from when you launch a game until you return to Rift Hub.</p>
+    <div class="playtime-summary"><div class="playtime-total"><b>${fmtPlaytime(seconds)}</b><small>Total playtime</small></div><div class="playtime-total"><b>${sessions}</b><small>Game sessions recorded</small></div></div>
+    ${rows.length ? `<div class="playtime-list">${rows.map(([id,v]) => `<div class="playtime-row"><b>${esc(v.name || id)}</b><span>${fmtPlaytime(v.seconds)} · ${Number(v.sessions)||0} session${Number(v.sessions)===1?"":"s"}</span></div>`).join("")}</div>` : `<div class="playtime-empty">No playtime recorded yet.<br>Launch a game and come back here afterward to see your time.</div>`}`;
+}
+window.openPlaytime = function () { renderPlaytime(); playtimeOverlay.classList.add("is-open"); };
+playtimeOverlay.addEventListener("click", e => { if (e.target === playtimeOverlay || e.target.closest("[data-close-playtime]")) playtimeOverlay.classList.remove("is-open"); });
+
+async function copyGameLink(page, button) {
+  let link;
+  try { link = new URL(page, location.href).href; } catch (e) { link = location.href; }
+  try {
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(link);
+    else {
+      const field = document.createElement("textarea"); field.value = link; field.setAttribute("readonly", "");
+      field.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0"; document.body.appendChild(field); field.select();
+      const ok = document.execCommand("copy"); field.remove(); if (!ok) throw new Error("Clipboard copy failed");
+    }
+    const toast = document.getElementById("gameCopyToast"); toast.textContent = "🔗 Game link copied"; toast.classList.add("show");
+    clearTimeout(window._riftCopyToastTimer); window._riftCopyToastTimer = setTimeout(() => toast.classList.remove("show"), 1900);
+    button.textContent = "Copied!"; setTimeout(() => { if (button.isConnected) button.textContent = "🔗 Copy link"; }, 1500);
+  } catch (e) { console.error("copy game link", e); showGlassModal("Couldn't copy the link. Try copying it from the address bar.", { title: "Copy failed", icon: "⚠️" }); }
+}
+function installCopyGameButtons(root = document) {
+  root.querySelectorAll(".game-card").forEach(card => {
+    if (card.dataset.copyReady) return;
+    const actions = [...card.querySelectorAll(".game-info button, .ex-btn")];
+    const play = actions.find(b => /window\.(?:openGame|openExclusive|openExternal)\(/.test(b.getAttribute("onclick") || ""));
+    if (!play) return;
+    const match = (play.getAttribute("onclick") || "").match(/window\.(?:openGame|openExclusive|openExternal)\(\s*['"]([^'"]+)['"]\s*,\s*['"]([^'"]*)['"]/);
+    if (!match) return;
+    card.dataset.copyReady = "1";
+    const row = document.createElement("div"); row.className = "game-actions";
+    play.parentNode.insertBefore(row, play); row.appendChild(play);
+    const copy = document.createElement("button"); copy.type = "button"; copy.className = "game-copy-button"; copy.textContent = "🔗 Copy link";
+    copy.dataset.copyPage = match[1]; copy.dataset.copyName = match[2]; copy.setAttribute("aria-label", `Copy link to ${match[2]}`); row.appendChild(copy);
+  });
+}
+installCopyGameButtons();
+const gameCardObserver = new MutationObserver(() => installCopyGameButtons());
+const siteRoot = document.getElementById("site"); if (siteRoot) gameCardObserver.observe(siteRoot, { childList: true, subtree: true });
+document.addEventListener("click", e => { const b = e.target.closest(".game-copy-button"); if (b) { e.preventDefault(); e.stopPropagation(); copyGameLink(b.dataset.copyPage, b); } });
+
 function hideOff() {
   const off = new Set(CFG.disabled || []);
   document.querySelectorAll("#mainGameGrid .game-card").forEach(c => { if (off.has(c.getAttribute("data-name"))) c.setAttribute("data-off", "1"); });
@@ -2534,6 +2634,7 @@ function applyConfig(s) {
 }
 getDoc(doc(db, "config", "site")).then(applyConfig).catch(() => {});
 window.openGame = function (page, name) {
+  startPlaytimeSession(page, name);
   if (!isGuest) {
     let history = JSON.parse(localStorage.getItem("riftHistory")) || [];
     history = history.filter(g => g.name !== name);
@@ -2565,6 +2666,7 @@ window.openExclusive = function (page, name) {
 };
 
 window.openExternal = function (page, name) {
+  startPlaytimeSession(page, name);
   if (!isGuest) {
     try {
       const externalPlays = parseInt(localStorage.getItem("riftExternalPlays")) || 0;
