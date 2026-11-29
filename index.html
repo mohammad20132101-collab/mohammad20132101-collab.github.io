@@ -347,9 +347,31 @@ body.light-theme .theme-opt{border-color:#cbd5e1}
 .pf-play{padding:7px 16px;font-size:12.5px;border-radius:999px}
 .pf-rm{padding:0;width:32px;height:32px;border-radius:50%;background:transparent;color:var(--star-active);border:1px solid var(--bd,rgba(128,128,128,.3));font-size:15px}
 .pf-empty{margin:0;padding:18px;border-radius:14px;border:1px dashed var(--bd,rgba(128,128,128,.35));color:var(--text-muted);font-size:13.5px;text-align:center}
-#frBody .friend-card{align-items:flex-start;padding:13px 14px}
-#frBody .friend-meta{flex:1;min-width:0}
-#frBody .friend-meta>b{display:block;font-size:15px;margin:1px 0 9px}
+#frBody .friend-card{align-items:center;gap:12px;padding:12px;border-radius:16px}
+#frBody .friend-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:4px;background:transparent;color:var(--text-main);text-align:left}
+#frBody .friend-open:hover{transform:none;opacity:1}
+#frBody .friend-mini-av{width:44px;height:44px;font-size:18px}
+#frBody .friend-open-meta{min-width:0;display:flex;flex-direction:column;gap:4px}
+#frBody .friend-open-meta b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#frBody .friend-open-meta small{font-size:12px;color:var(--text-muted)}
+#frBody .friend-remove{flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:36px!important;padding:0!important;display:inline-flex;align-items:center;justify-content:center;background:transparent!important;color:var(--text-muted);border:1px solid var(--bd,rgba(128,128,128,.3));border-radius:50%;font-size:14px}
+#frBody .friend-detail{display:flex;flex-direction:column;gap:14px}
+#frBody .friend-hero{position:relative;overflow:visible;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:26px 18px 20px;border-radius:20px;background:radial-gradient(ellipse at 50% 0%,rgba(99,102,241,.25),transparent 70%),var(--input-bg);border:1px solid var(--bd,rgba(128,128,128,.22))}
+#frBody .friend-detail-avatar{width:92px;height:92px;font-size:38px;margin:3px 0 6px}
+#frBody .friend-detail-name{margin:0;font-size:24px;letter-spacing:-.03em;word-break:break-word}
+#frBody .friend-detail-handle{font-size:13px;color:var(--text-muted)}
+#frBody .friend-title{padding:5px 10px;border-radius:99px;background:rgba(128,128,128,.15);font-size:12px;color:var(--text-muted)}
+#frBody .friend-level-card{padding:15px;border-radius:16px;background:var(--input-bg);border:1px solid var(--bd,rgba(128,128,128,.2))}
+#frBody .friend-level-top{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px;font-size:13px}
+#frBody .friend-level-top b{font-size:15px}
+#frBody .friend-progress{height:9px;border-radius:99px;background:rgba(148,163,184,.2);overflow:hidden}
+#frBody .friend-progress i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),#a78bfa)}
+#frBody .friend-detail-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#frBody .friend-detail-stat{padding:13px;border-radius:15px;background:var(--input-bg);border:1px solid var(--bd,rgba(128,128,128,.2))}
+#frBody .friend-detail-stat b{display:block;font-size:20px;letter-spacing:-.02em}
+#frBody .friend-detail-stat small{display:block;margin-top:3px;color:var(--text-muted);font-size:11px}
+#frBody .friend-detail-note{margin:0;text-align:center;color:var(--text-muted);font-size:12px;line-height:1.5}
+#frBody .friend-back{padding:7px 12px;border-radius:10px;background:var(--input-bg);color:var(--text-main);border:1px solid var(--bd,rgba(128,128,128,.25))}
 #frBody .friend-stats{display:flex;flex-wrap:wrap;gap:6px}
 #frBody .friend-stat{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;background:rgba(128,128,128,.14);font-size:11px;font-weight:600;white-space:nowrap}
 #frBody .friend-wait{display:block;color:var(--text-muted);font-size:12px;line-height:1.45;white-space:normal}
@@ -2117,37 +2139,37 @@ function setCol(c) {
   const p = getProfile(); p.color = c; saveProfile(p);
   document.getElementById("pfAv").style.setProperty("--av", c);
   profBody.querySelectorAll(".pf-sw[data-c]").forEach(b => b.classList.toggle("on", b.dataset.c === c));
-  if (!isGuest) syncAvatar();
+  if (!isGuest) { syncAvatar(); syncOwnFriendStats(); }
 }
 function setFrame(f) {
   const p = getProfile(); p.frame = f; saveProfile(p);
   document.getElementById("pfAv").dataset.f = f;
   profBody.querySelectorAll(".pf-fr[data-f]").forEach(b => b.classList.toggle("on", b.dataset.f === f));
-  syncAvatar();
+  syncAvatar(); syncOwnFriendStats();
 }
 window.shareProfile = async function () {
   if (isGuest) { showGlassModal("Create an account to share a profile card.", { title: "Account Required", icon: "📤" }); return; }
-  const { name, col, fr } = profInfo(), X = xpInfo();
+  const { name, col, fr } = profInfo(), X = xpInfo(), nameColor = cosV(EQ.ncolor) || "#ffffff", title = cosN(EQ.title) || "";
   const ach = (window.riftAch && window.riftAch.earned()) || [];
   const streak = parseInt(localStorage.getItem("riftStreak")) || 0;
   const played = parseInt(localStorage.getItem("riftGamesPlayed")) || 0;
-  const S = 1080, cv = document.createElement("canvas"); cv.width = cv.height = S;
+  const S = 1200, cv = document.createElement("canvas"); cv.width = 1000; cv.height = S;
   const g = cv.getContext("2d"), F = '-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif';
-  const bg = g.createLinearGradient(0, 0, S, S); bg.addColorStop(0, "#0b1020"); bg.addColorStop(1, "#1b1145");
-  g.fillStyle = bg; g.fillRect(0, 0, S, S);
-  const gl = g.createRadialGradient(S * .8, S * .1, 0, S * .8, S * .1, S * .7);
-  gl.addColorStop(0, col + "55"); gl.addColorStop(1, "transparent");
-  g.fillStyle = gl; g.fillRect(0, 0, S, S);
-  g.fillStyle = "rgba(255,255,255,.06)"; g.strokeStyle = "rgba(255,255,255,.14)"; g.lineWidth = 2;
-  g.beginPath(); g.roundRect(60, 60, S - 120, S - 120, 48); g.fill(); g.stroke();
-  const ax = S / 2, ay = 290, ar = 120;
+  const W = cv.width, round = (x,y,w,h,r) => { g.beginPath(); g.roundRect(x,y,w,h,r); };
+  const bg = g.createLinearGradient(0, 0, W, S); bg.addColorStop(0, "#090d19"); bg.addColorStop(.55, "#11152a"); bg.addColorStop(1, "#17112b");
+  g.fillStyle = bg; g.fillRect(0, 0, W, S);
+  const gl = g.createRadialGradient(W * .5, 120, 0, W * .5, 120, 620); gl.addColorStop(0, col + "66"); gl.addColorStop(1, "transparent"); g.fillStyle = gl; g.fillRect(0,0,W,S);
+  g.fillStyle = "rgba(255,255,255,.045)"; g.strokeStyle = "rgba(255,255,255,.12)"; g.lineWidth = 2; round(38,38,W-76,S-76,38); g.fill(); g.stroke();
+  g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#a5b4fc"; g.font = `700 24px ${F}`; g.fillText("RIFT HUB  •  PLAYER CARD", W/2, 100);
+  const ax = W / 2, ay = 260, ar = 94;
   g.save();
   if (fr === "glow") { g.shadowColor = col; g.shadowBlur = 50; }
   if (fr === "fire") { g.shadowColor = "#ef4444"; g.shadowBlur = 50; }
   if (fr === "gold") { g.shadowColor = "#fbbf24"; g.shadowBlur = 40; }
   g.fillStyle = col; g.beginPath(); g.arc(ax, ay, ar, 0, 7); g.fill();
   g.restore();
-  g.fillStyle = "#fff"; g.font = `800 120px ${F}`; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillStyle = "#fff"; g.font = `800 96px ${F}`;
   g.fillText((name[0] || "?").toUpperCase(), ax, ay + 6);
   if (fr !== "none") {
     g.lineWidth = 10;
@@ -2158,26 +2180,27 @@ window.shareProfile = async function () {
     } else g.strokeStyle = { ring: "#ffffffdd", glow: col, fire: "#f97316", gold: "#fbbf24" }[fr] || "#ffffffdd";
     g.beginPath(); g.arc(ax, ay, ar + 18, 0, 7); g.stroke();
   }
-  g.fillStyle = "#fff"; g.font = `800 64px ${F}`; g.fillText(name, ax, 480);
-  g.fillStyle = "#a5b4fc"; g.font = `700 34px ${F}`; g.fillText(`Level ${X.lvl}`, ax, 540);
-  const bx = 240, bw = S - 480, pct = (X.xp - X.cur) / (X.next - X.cur);
-  g.fillStyle = "rgba(255,255,255,.15)"; g.beginPath(); g.roundRect(bx, 575, bw, 18, 9); g.fill();
-  g.fillStyle = col; g.beginPath(); g.roundRect(bx, 575, Math.max(18, bw * pct), 18, 9); g.fill();
-  g.fillStyle = "#e2e8f0"; g.font = `700 30px ${F}`; g.fillText(`${X.xp.toLocaleString()} Total XP earned`, ax, 645);
-  [["🔥", streak, "Day streak"], ["🎮", played, "Games"], ["🏆", ach.length, "Achievements"]].forEach((s, i) => {
-    const x = 240 + i * 300;
-    g.fillStyle = "#fff"; g.font = `800 64px ${F}`; g.fillText(String(s[1]), x, 730);
-    g.fillStyle = "#94a3b8"; g.font = `500 26px ${F}`; g.fillText(`${s[0]} ${s[2]}`, x, 775);
-  });
-  const top = ach.slice().sort((a, b) => b.t - a.t).slice(0, 8), EF = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  g.fillStyle = nameColor; g.font = `800 52px ${F}`; g.fillText(name, ax, 402, 820);
+  g.fillStyle = "#a5b4fc"; g.font = `600 23px ${F}`; g.fillText(myFriendUsername ? `@${myFriendUsername}` : `LEVEL ${X.lvl}`, ax, 448);
+  if (title) { g.fillStyle = "#cbd5e1"; g.font = `600 20px ${F}`; g.fillText(title, ax, 486); }
+  const bx = 110, bw = W - 220, pct = Math.max(0,Math.min(1,(X.xp - X.cur) / Math.max(1,X.next - X.cur)));
+  g.textAlign = "left"; g.fillStyle = "#fff"; g.font = `700 23px ${F}`; g.fillText(`LEVEL ${X.lvl}`, bx, 540);
+  g.textAlign = "right"; g.fillStyle = "#aab3c5"; g.font = `500 20px ${F}`; g.fillText(`${X.xp.toLocaleString()} XP`, W-bx, 540);
+  g.fillStyle = "rgba(255,255,255,.13)"; round(bx,566,bw,14,7); g.fill();
+  g.fillStyle = col; round(bx,566,Math.max(14,bw*pct),14,7); g.fill();
+  g.textAlign = "center";
+  const EF = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  const stats = [["⭐",X.xp.toLocaleString(),"TOTAL XP"],["🎮",String(played),"GAMES"],["🔥",String(streak),"DAY STREAK"],["🏆",String(ach.length),"ACHIEVEMENTS"]];
+  stats.forEach((s,i)=>{const x=80+i*210;g.fillStyle="rgba(255,255,255,.055)";g.strokeStyle="rgba(255,255,255,.1)";round(x,624,190,118,18);g.fill();g.stroke();g.font=`34px ${EF}`;g.fillStyle="#fff";g.fillText(s[0],x+95,661);g.font=`800 25px ${F}`;g.fillText(s[1],x+95,697);g.font=`600 13px ${F}`;g.fillStyle="#94a3b8";g.fillText(s[2],x+95,724);});
+  const top = ach.slice().sort((a, b) => b.t - a.t).slice(0, 6);
+  g.fillStyle="#e2e8f0";g.font=`700 20px ${F}`;g.fillText("RECENT ACHIEVEMENTS",W/2,797);
   top.forEach((a, i) => {
-    const x = S / 2 + (i - (top.length - 1) / 2) * 108 - 44, y = 835, gr = g.createLinearGradient(x, y, x, y + 88);
-    gr.addColorStop(0, a.c[0]); gr.addColorStop(1, a.c[1]);
-    g.fillStyle = gr; g.beginPath(); g.roundRect(x, y, 88, 88, 20); g.fill();
-    g.font = `46px ${EF}`; g.fillStyle = "#fff"; g.fillText(a.icon, x + 44, y + 46);
-    g.font = `700 20px ${F}`; g.fillStyle = "#94a3b8"; g.fillText("T" + a.t, x + 44, y + 110);
+    const x = W / 2 + (i - (top.length - 1) / 2) * 130, y = 866, gr = g.createLinearGradient(x-38,y-38,x+38,y+38);
+    gr.addColorStop(0,a.c[0]);gr.addColorStop(1,a.c[1]);g.fillStyle=gr;round(x-38,y-38,76,76,18);g.fill();
+    g.font=`40px ${EF}`;g.fillStyle="#fff";g.fillText(a.icon,x,y);
+    g.font=`600 14px ${F}`;g.fillStyle="#94a3b8";g.fillText("T"+a.t,x,y+56);
   });
-  g.fillStyle = "#64748b"; g.font = `600 28px ${F}`; g.fillText("Rift Hub", ax, 1000);
+  g.fillStyle = "#64748b"; g.font = `600 20px ${F}`; g.fillText("Play something new together", W/2, 1080);
   const blob = await new Promise(r => cv.toBlob(r, "image/png"));
   const file = new File([blob], "rift-hub-profile.png", { type: "image/png" });
   try {
@@ -2735,13 +2758,13 @@ window.surpriseMe = function () {
   const g = pool[Math.floor(Math.random() * pool.length)];
   window.openGame(g.page, g.name);
 };
-/* ===== FRIENDS: LIVE LISTS, STATS, AND GAME RECOMMENDATIONS ===== */
-let myFriendUsername = "", frSearchResult = null, frSearchMessage = "", frUnsubs = [], frStatUnsubs = new Map();
+/* ===== FRIENDS: LIVE LISTS, PROFILE STATS, AND REQUESTS ===== */
+let myFriendUsername = "", frSearchResult = null, frSearchMessage = "", frUnsubs = [], frStatUnsubs = new Map(), frSelectedFriend = "";
 let frFriends = [], frIncoming = [], frOutgoing = [], frStats = {};
 function stopFriendSync() {
   frUnsubs.forEach(unsub => unsub()); frUnsubs = [];
   frStatUnsubs.forEach(unsub => unsub()); frStatUnsubs.clear();
-  frFriends = []; frIncoming = []; frOutgoing = []; frStats = {};
+  frFriends = []; frIncoming = []; frOutgoing = []; frStats = {}; frSelectedFriend = "";
 }
 async function syncOwnFriendStats() {
   const u = auth.currentUser; if (!u || isGuest) return;
@@ -2749,6 +2772,11 @@ async function syncOwnFriendStats() {
     const x = xpInfo(), ach = (window.riftAch && window.riftAch.earned) ? window.riftAch.earned().length : 0;
     await setDoc(doc(db, "friendStats", u.uid), {
       username: myFriendUsername || "",
+      displayName: String(profInfo().name || "Player").slice(0, 30),
+      avatarColor: String(profInfo().col || "#3b82f6"),
+      frame: String(profInfo().fr || "none").slice(0, 32),
+      nameColor: String(cosV(EQ.ncolor) || ""),
+      title: String(cosN(EQ.title) || "").slice(0, 40),
       xp: Math.max(0, Math.floor(x.xp || 0)),
       level: Math.max(1, Math.floor(x.lvl || 1)),
       games: Math.max(0, parseInt(localStorage.getItem("riftGamesPlayed")) || 0),
@@ -2857,18 +2885,34 @@ async function saveFriendUsername() {
 function frRender() {
   const u = auth.currentUser;
   if (!u || !frBody) return;
+  const selected = frFriends.find(f => f.uid === frSelectedFriend);
+  if (selected) {
+    const st = frStats[selected.uid], data = st && !st.error ? st : null;
+    const name = String(data?.displayName || selected.name || "Player").slice(0,30), handle = String(data?.username || selected.name || "player");
+    const col = /^#[0-9a-fA-F]{6}$/.test(data?.avatarColor || "") ? data.avatarColor : "#3b82f6";
+    const frame = String(data?.frame || "none").replace(/[^a-zA-Z0-9_-]/g, "");
+    const nameColor = /^#[0-9a-fA-F]{6}$/.test(data?.nameColor || "") ? data.nameColor : "var(--text-main)";
+    const xp = Number(data?.xp) || 0, level = Math.max(1, Number(data?.level) || 1);
+    const floor = 30 * (level - 1) * (level - 1), ceil = 30 * level * level;
+    const pct = Math.max(0, Math.min(100, Math.round((xp - floor) / Math.max(1, ceil - floor) * 100)));
+    const missing = !data ? `<p class="friend-detail-note">${st?.error ? "Stats couldn't load. Make sure the latest Firestore rules are published." : `Stats and profile styling will appear when @${esc(handle)} opens the latest Rift Hub update.`}</p>` : "";
+    frBody.innerHTML = `<div class="pf-top"><button class="friend-back" data-friend-back>← Friends</button><button class="pf-x" data-close aria-label="Close">✕</button></div>
+      <div class="friend-detail">
+        <section class="friend-hero"><div class="pf-av friend-detail-avatar" data-f="${esc(frame)}" style="--av:${col}">${esc((name[0]||"?").toUpperCase())}</div>
+          <h2 class="friend-detail-name" style="color:${nameColor}">${esc(name)}</h2><div class="friend-detail-handle">@${esc(handle)}</div>
+          ${data?.title ? `<span class="friend-title">${esc(data.title)}</span>` : ""}</section>
+        ${data ? `<section class="friend-level-card"><div class="friend-level-top"><b>⭐ Level ${level}</b><span>${xp.toLocaleString()} XP</span></div><div class="friend-progress"><i style="width:${pct}%"></i></div></section>
+          <section class="friend-detail-stats"><div class="friend-detail-stat"><b>🎮 ${Number(data.games)||0}</b><small>Games played</small></div><div class="friend-detail-stat"><b>🔥 ${Number(data.streak)||0}</b><small>Day streak</small></div><div class="friend-detail-stat"><b>🏆 ${Number(data.achievements)||0}</b><small>Achievements</small></div><div class="friend-detail-stat"><b>⭐ ${xp.toLocaleString()}</b><small>Total XP</small></div></section>` : missing}
+      </div>`;
+    return;
+  }
   const usernamePrompt = myFriendUsername ? "" : `<div class="pf-empty" style="margin:12px 0">Make a username first in your <b>Profile</b> so friends can search for you.<br><button class="pf-play" data-open-profile style="margin-top:8px">Open Profile</button></div>`;
   const searchCard = frSearchResult ? `<div class="pf-row" style="margin-top:8px"><span>@${esc(frSearchResult.username)}</span><button class="pf-play" data-send="1">Send request</button></div>` : "";
   const friendRows = frFriends.length ? frFriends.map(f => {
     const st = frStats[f.uid];
-    const statContent = st && st.error
-      ? `<small class="friend-wait">Stats couldn't load. Check that the latest Firestore rules are published.</small>`
-      : st === null
-        ? `<small class="friend-wait">Stats appear after @${esc(f.name || "friend")} opens the latest Rift Hub update.</small>`
-        : st
-        ? `<div class="friend-stats"><span class="friend-stat">Lv ${Number(st.level) || 1}</span><span class="friend-stat">${Number(st.xp || 0).toLocaleString()} XP</span><span class="friend-stat">${Number(st.games || 0)} games</span><span class="friend-stat">🔥 ${Number(st.streak || 0)} days</span><span class="friend-stat">🏆 ${Number(st.achievements || 0)}</span></div>`
-        : `<small class="friend-wait">Loading stats…</small>`;
-    return `<div class="pf-row friend-card"><div class="friend-meta"><b>@${esc(f.name || "player")}</b>${statContent}</div><button class="pf-rm" data-rm="${esc(f.uid)}" title="Remove friend" aria-label="Remove @${esc(f.name || "friend")}">✕</button></div>`;
+    const display = String(st?.displayName || f.name || "Player").slice(0,30), col = /^#[0-9a-fA-F]{6}$/.test(st?.avatarColor || "") ? st.avatarColor : "#3b82f6", frame = String(st?.frame || "none").replace(/[^a-zA-Z0-9_-]/g, ""), textColor = /^#[0-9a-fA-F]{6}$/.test(st?.nameColor || "") ? st.nameColor : "var(--text-main)";
+    const summary = st && !st.error ? `Level ${Number(st.level)||1} · ${(Number(st.xp)||0).toLocaleString()} XP` : st?.error ? "Profile details unavailable" : st === null ? "Open profile · stats syncing" : "Loading profile…";
+    return `<div class="pf-row friend-card"><button class="friend-open" data-view-friend="${esc(f.uid)}"><span class="pf-av friend-mini-av" data-f="${esc(frame)}" style="--av:${col}">${esc((display[0]||"?").toUpperCase())}</span><span class="friend-open-meta"><b style="color:${textColor}">${esc(display)}</b><small>@${esc(f.name || "player")} · ${summary}</small></span></button><button class="friend-remove" data-rm="${esc(f.uid)}" title="Remove friend" aria-label="Remove @${esc(f.name || "friend")}">✕</button></div>`;
   }).join("") : `<p class="pf-empty">No friends yet. Search for a username to send a request.</p>`;
   frBody.innerHTML = `<div class="pf-top"><h3>👥 Friends</h3><button class="pf-x" data-close aria-label="Close">✕</button></div>
   ${myFriendUsername ? `<p class="friends-intro">Find friends by username. Requests update live, and stats are shared only with accepted friends.</p><div class="friend-stat friend-stat-self">You are @${esc(myFriendUsername)}</div>` : ""}
@@ -2885,6 +2929,9 @@ window.openFriends = () => {
 frOv.addEventListener("click", async e => {
   if (e.target === frOv || e.target.closest("[data-close]")) { frOv.classList.remove("is-open"); stopFriendSync(); return; }
   const u = auth.currentUser; if (!u) return;
+  const viewFriend = e.target.closest("[data-view-friend]");
+  if (viewFriend) { frSelectedFriend = viewFriend.dataset.viewFriend; frRender(); return; }
+  if (e.target.closest("[data-friend-back]")) { frSelectedFriend = ""; frRender(); return; }
   if (e.target.closest("[data-open-profile]")) { frOv.classList.remove("is-open"); stopFriendSync(); window.openProfile(); return; }
   if (e.target.closest("[data-search]")) {
     const term = (document.getElementById("frSearch").value || "").trim().toLowerCase();
