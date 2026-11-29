@@ -1839,6 +1839,19 @@ Storage.prototype.setItem = function (k, v) {
   }
 };
 
+function mergeQuestProgress(localValue, cloudValue) {
+  const parse = value => { try { return JSON.parse(value || "{}"); } catch (e) { return {}; } };
+  const local = parse(localValue), cloud = parse(cloudValue), day = Math.floor(Date.now() / 864e5), week = Math.floor((day + 3) / 7);
+  const daily = [local, cloud].filter(q => q.d === day), weekly = [local, cloud].filter(q => q.w === week);
+  return JSON.stringify({
+    d: day, dn: Math.max(0, ...daily.map(q => Number(q.dn) || 0)),
+    dp: [...new Set(daily.flatMap(q => Array.isArray(q.dp) ? q.dp : []))],
+    dg: Math.max(0, ...daily.map(q => Number(q.dg) || 0)),
+    w: week, wn: Math.max(0, ...weekly.map(q => Number(q.wn) || 0)),
+    wp: [...new Set(weekly.flatMap(q => Array.isArray(q.wp) ? q.wp : []))]
+  });
+}
+
 async function cloudPull(user) {
   try {
     let changed = false;
@@ -1854,15 +1867,17 @@ async function cloudPull(user) {
     const exists = snap.exists();
     if (exists) {
       const cloud = JSON.parse(snap.data().data || "{}");
-      for (const [k, v] of Object.entries(cloud)) {
-        if (isSynced(k) && localStorage.getItem(k) !== v) { rawSet.call(localStorage, k, v); changed = true; }
+      for (const [k, cloudValue] of Object.entries(cloud)) {
+        if (!isSynced(k)) continue;
+        const value = k === "riftQ" ? mergeQuestProgress(localStorage.getItem(k), cloudValue) : cloudValue;
+        if (localStorage.getItem(k) !== value) { rawSet.call(localStorage, k, value); changed = true; }
       }
     }
     rawSet.call(localStorage, "riftSyncUid", user.uid);
     syncApplying = false;
     syncReady = true;
     if (!exists) cloudPush();                   // first time: upload what this device already has
-    if (changed) location.reload(); else { xpSync(); flushStats(); markActive(); }   // reload once so achievements/streak/etc. read the new data
+    if (changed) { await cloudPush(); location.reload(); } else { xpSync(); flushStats(); markActive(); }   // keep merged quest progress before reloading
   } catch (e) {
     syncApplying = false;
     console.error("Cloud pull failed", e);
