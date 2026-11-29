@@ -350,14 +350,14 @@ body.light-theme .theme-opt{border-color:#cbd5e1}
 #frBody .friend-card{align-items:center;gap:12px;padding:12px;border-radius:16px}
 #frBody .friend-open{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:4px;background:transparent;color:var(--text-main);text-align:left}
 #frBody .friend-open:hover{transform:none;opacity:1}
-#frBody .friend-mini-av{width:44px;height:44px;font-size:18px}
+#frBody .friend-mini-av{box-sizing:border-box;flex:0 0 44px!important;width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;aspect-ratio:1/1;font-size:18px;overflow:visible}
 #frBody .friend-open-meta{min-width:0;display:flex;flex-direction:column;gap:4px}
 #frBody .friend-open-meta b{font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #frBody .friend-open-meta small{font-size:12px;color:var(--text-muted)}
 #frBody .friend-remove{flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:36px!important;padding:0!important;display:inline-flex;align-items:center;justify-content:center;background:transparent!important;color:var(--text-muted);border:1px solid var(--bd,rgba(128,128,128,.3));border-radius:50%;font-size:14px}
 #frBody .friend-detail{display:flex;flex-direction:column;gap:14px}
 #frBody .friend-hero{position:relative;overflow:visible;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:26px 18px 20px;border-radius:20px;background:radial-gradient(ellipse at 50% 0%,rgba(99,102,241,.25),transparent 70%),var(--input-bg);border:1px solid var(--bd,rgba(128,128,128,.22))}
-#frBody .friend-detail-avatar{width:92px;height:92px;font-size:38px;margin:3px 0 6px}
+#frBody .friend-detail-avatar{box-sizing:border-box;flex:0 0 92px!important;width:92px!important;min-width:92px!important;height:92px!important;min-height:92px!important;aspect-ratio:1/1;font-size:38px;margin:3px 0 6px;overflow:visible}
 #frBody .friend-detail-name{margin:0;font-size:24px;letter-spacing:-.03em;word-break:break-word}
 #frBody .friend-detail-handle{font-size:13px;color:var(--text-muted)}
 #frBody .friend-title{padding:5px 10px;border-radius:99px;background:rgba(128,128,128,.15);font-size:12px;color:var(--text-muted)}
@@ -2777,6 +2777,7 @@ async function syncOwnFriendStats() {
       frame: String(profInfo().fr || "none").slice(0, 32),
       nameColor: String(cosV(EQ.ncolor) || ""),
       title: String(cosN(EQ.title) || "").slice(0, 40),
+      profileTheme: String(EQ.theme || "").slice(0, 40),
       xp: Math.max(0, Math.floor(x.xp || 0)),
       level: Math.max(1, Math.floor(x.lvl || 1)),
       games: Math.max(0, parseInt(localStorage.getItem("riftGamesPlayed")) || 0),
@@ -2898,7 +2899,7 @@ function frRender() {
     const missing = !data ? `<p class="friend-detail-note">${st?.error ? "Stats couldn't load. Make sure the latest Firestore rules are published." : `Stats and profile styling will appear when @${esc(handle)} opens the latest Rift Hub update.`}</p>` : "";
     frBody.innerHTML = `<div class="pf-top"><button class="friend-back" data-friend-back>← Friends</button><button class="pf-x" data-close aria-label="Close">✕</button></div>
       <div class="friend-detail">
-        <section class="friend-hero"><div class="pf-av friend-detail-avatar" data-f="${esc(frame)}" style="--av:${col}">${esc((name[0]||"?").toUpperCase())}</div>
+        <section class="friend-hero" data-pt="${esc(String(data?.profileTheme || "").replace(/[^a-zA-Z0-9_-]/g, ""))}"><div class="pf-av friend-detail-avatar" data-f="${esc(frame)}" style="--av:${col}">${esc((name[0]||"?").toUpperCase())}</div>
           <h2 class="friend-detail-name" style="color:${nameColor}">${esc(name)}</h2><div class="friend-detail-handle">@${esc(handle)}</div>
           ${data?.title ? `<span class="friend-title">${esc(data.title)}</span>` : ""}</section>
         ${data ? `<section class="friend-level-card"><div class="friend-level-top"><b>⭐ Level ${level}</b><span>${xp.toLocaleString()} XP</span></div><div class="friend-progress"><i style="width:${pct}%"></i></div></section>
