@@ -1738,7 +1738,7 @@ window.RIFT_CAT = { get: id => ({
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
 import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, getDocs, query, orderBy, where, limit, setDoc, updateDoc, writeBatch, increment, addDoc, collection, serverTimestamp, onSnapshot } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, query, orderBy, where, limit, setDoc, updateDoc, writeBatch, increment, addDoc, collection, serverTimestamp, onSnapshot, deleteDoc } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD2XQWUKM4SQO8azXkm2XwG_e9ZQWpYJi0",
@@ -2247,6 +2247,7 @@ document.addEventListener("keydown", e => {
     themeOverlay.classList.remove("is-open");
     profOv.classList.remove("is-open");
     const ro = document.getElementById("reqOverlay"); if (ro) ro.classList.remove("is-open");
+    const fro = document.getElementById("frOverlay"); if (fro) { fro.classList.remove("is-open"); stopFriendSync(); }
   }
 });
 
@@ -2376,7 +2377,7 @@ function loadUser(email, guestModeStatus) {
 }
 
 onAuthStateChanged(auth, (user) => {
-  if (user) { loadUser(user.email, false); cloudPull(user); loadFriendUsername(user);
+  if (user) { loadUser(user.email, false); cloudPull(user).then(() => loadFriendUsername(user));
     getDoc(doc(db, "admins", user.uid)).then(a => { if (a.exists()) document.getElementById("adminBtn").style.display = ""; }).catch(() => {}); }
   else { syncReady = false; }
 });
@@ -2698,20 +2699,60 @@ window.surpriseMe = function () {
   const g = pool[Math.floor(Math.random() * pool.length)];
   window.openGame(g.page, g.name);
 };
-/* ===== FRIENDS: USERNAME SEARCH AND ACCEPTED REQUESTS ===== */
-let myFriendUsername = "", frSearchResult = null, frSearchMessage = "", frUnsubs = [];
-function stopFriendSync() { frUnsubs.forEach(unsub => unsub()); frUnsubs = []; }
+/* ===== FRIENDS: LIVE LISTS, STATS, AND GAME RECOMMENDATIONS ===== */
+let myFriendUsername = "", frSearchResult = null, frSearchMessage = "", frUnsubs = [], frStatUnsubs = new Map();
+let frFriends = [], frIncoming = [], frOutgoing = [], frRecommendations = [], frStats = {}, frRecommendTarget = "";
+function stopFriendSync() {
+  frUnsubs.forEach(unsub => unsub()); frUnsubs = [];
+  frStatUnsubs.forEach(unsub => unsub()); frStatUnsubs.clear();
+  frFriends = []; frIncoming = []; frOutgoing = []; frRecommendations = []; frStats = {}; frRecommendTarget = "";
+}
+async function syncOwnFriendStats() {
+  const u = auth.currentUser; if (!u || isGuest) return;
+  try {
+    const x = xpInfo(), ach = (window.riftAch && window.riftAch.earned) ? window.riftAch.earned().length : 0;
+    await setDoc(doc(db, "friendStats", u.uid), {
+      username: myFriendUsername || "",
+      xp: Math.max(0, Math.floor(x.xp || 0)),
+      level: Math.max(1, Math.floor(x.lvl || 1)),
+      games: Math.max(0, parseInt(localStorage.getItem("riftGamesPlayed")) || 0),
+      streak: Math.max(0, parseInt(localStorage.getItem("riftStreak")) || 0),
+      achievements: Math.max(0, ach),
+      updated: serverTimestamp()
+    }, { merge: true });
+  } catch (e) { console.error("friend stats sync", e); }
+}
+function watchFriendStats() {
+  const wanted = new Set(frFriends.map(f => f.uid));
+  for (const [uid, unsub] of frStatUnsubs) if (!wanted.has(uid)) { unsub(); frStatUnsubs.delete(uid); delete frStats[uid]; }
+  for (const uid of wanted) if (!frStatUnsubs.has(uid)) {
+    const unsub = onSnapshot(doc(db, "friendStats", uid), snap => {
+      frStats[uid] = snap.exists() ? snap.data() : null;
+      if (frOv.classList.contains("is-open")) frRender();
+    }, e => { console.error("friend stats", e); frStats[uid] = null; });
+    frStatUnsubs.set(uid, unsub);
+  }
+}
 function startFriendSync() {
   stopFriendSync();
   const u = auth.currentUser; if (!u) return;
-  const refs = [
-    collection(db, "friends", u.uid, "list"),
-    query(collection(db, "friendReqs"), where("to", "==", u.uid)),
-    query(collection(db, "friendReqs"), where("from", "==", u.uid))
-  ];
-  frUnsubs = refs.map(ref => onSnapshot(ref, () => { if (frOv.classList.contains("is-open")) frRender(); }, e => console.error("friend sync", e)));
+  frUnsubs.push(onSnapshot(collection(db, "friends", u.uid, "list"), snap => {
+    frFriends = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+    watchFriendStats(); frRender();
+  }, e => console.error("friends sync", e)));
+  frUnsubs.push(onSnapshot(query(collection(db, "friendReqs"), where("to", "==", u.uid)), snap => {
+    frIncoming = snap.docs.map(d => ({ id: d.id, ...d.data() })); frRender();
+  }, e => console.error("incoming requests sync", e)));
+  frUnsubs.push(onSnapshot(query(collection(db, "friendReqs"), where("from", "==", u.uid)), snap => {
+    frOutgoing = snap.docs.map(d => ({ id: d.id, ...d.data() })); frRender();
+  }, e => console.error("outgoing requests sync", e)));
+  frUnsubs.push(onSnapshot(collection(db, "friendRecs", u.uid, "items"), snap => {
+    frRecommendations = snap.docs.map(d => ({ id: d.id, ...d.data() })); frRender();
+  }, e => console.error("recommendations sync", e)));
+  syncOwnFriendStats();
 }
-document.body.insertAdjacentHTML("beforeend", `<div class="glass-modal-overlay" id="frOverlay"><div class="glass-modal" style="max-width:460px"><div class="glass-card-inner"><div class="glass-layer"></div><div class="glass-content" id="frBody" style="text-align:left;max-height:85vh;overflow-y:auto;background:var(--bg-solid)"></div></div></div></div>`);
+setInterval(() => { if (auth.currentUser && !isGuest) syncOwnFriendStats(); }, 60000);
+document.body.insertAdjacentHTML("beforeend", `<div class="glass-modal-overlay" id="frOverlay"><div class="glass-modal" style="max-width:500px"><div class="glass-card-inner"><div class="glass-layer"></div><div class="glass-content" id="frBody" style="text-align:left;max-height:85vh;overflow-y:auto;background:var(--bg-solid)"></div></div></div></div>`);
 const frOv = document.getElementById("frOverlay"), frBody = document.getElementById("frBody");
 async function loadFriendUsername(user) {
   try {
@@ -2731,7 +2772,8 @@ async function loadFriendUsername(user) {
       const derived = cloudName.toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 20);
       if (/^[a-z0-9_]{3,20}$/.test(derived)) await syncFriendUsernameValue(user, cloudName);
     }
-    if (frOv.classList.contains("is-open")) frRender();
+    await syncOwnFriendStats();
+    if (frOv.classList.contains("is-open")) { syncOwnFriendStats(); frRender(); }
     if (profOv.classList.contains("is-open")) window.openProfile();
   } catch (e) { console.error("load username", e); }
 }
@@ -2753,7 +2795,7 @@ async function syncFriendUsernameValue(user, displayName, quiet = false) {
     myFriendUsername = next;
     const p = getProfile(); p.name = displayName.slice(0, 30); saveProfile(p); syncAvatar();
     if (profOv.classList.contains("is-open")) window.openProfile();
-    if (frOv.classList.contains("is-open")) frRender();
+    if (frOv.classList.contains("is-open")) { syncOwnFriendStats(); frRender(); }
     return true;
   } catch (e) {
     console.error("sync friend username", e);
@@ -2779,28 +2821,30 @@ async function saveFriendUsername() {
     showGlassModal("Your display name and friend username are now @" + next + ".", { title: "Username saved", icon: "✅" });
   }
 }
-async function frRender() {
+function frRender() {
   const u = auth.currentUser;
-  if (!u) return;
-  let friends = [], incoming = [], outgoing = [];
-  try {
-    const [fs, ins, outs] = await Promise.all([
-      getDocs(collection(db, "friends", u.uid, "list")),
-      getDocs(query(collection(db, "friendReqs"), where("to", "==", u.uid))),
-      getDocs(query(collection(db, "friendReqs"), where("from", "==", u.uid)))
-    ]);
-    friends = fs.docs.map(d => ({ uid: d.id, ...d.data() }));
-    incoming = ins.docs.map(d => ({ id: d.id, ...d.data() }));
-    outgoing = outs.docs.map(d => ({ id: d.id, ...d.data() }));
-  } catch (e) { console.error("friends", e); }
+  if (!u || !frBody) return;
   const usernamePrompt = myFriendUsername ? "" : `<div class="pf-empty" style="margin:12px 0">Make a username first in your <b>Profile</b> so friends can search for you.<br><button class="pf-play" data-open-profile style="margin-top:8px">Open Profile</button></div>`;
   const searchCard = frSearchResult ? `<div class="pf-row" style="margin-top:8px"><span>@${esc(frSearchResult.username)}</span><button class="pf-play" data-send="1">Send request</button></div>` : "";
+  const friendRows = frFriends.length ? frFriends.map(f => {
+    const st = frStats[f.uid], statText = st === null ? "Stats not synced yet" : st
+      ? `Level ${st.level} · ${Number(st.xp || 0).toLocaleString()} XP · ${st.games} games · ${st.streak} day streak · ${st.achievements} achievements`
+      : "Loading stats…";
+    return `<div class="pf-row" style="flex-wrap:wrap"><span style="flex:1 1 62%">@${esc(f.name || "player")}<br><small style="color:var(--text-muted)">${esc(statText)}</small></span><button class="pf-play" data-recommend-to="${esc(f.uid)}">Recommend a game</button><button class="pf-rm" data-rm="${esc(f.uid)}" title="Remove friend">✕</button></div>`;
+  }).join("") : `<p class="pf-empty">No friends yet. Search for a username to send a request.</p>`;
+  const target = frFriends.find(f => f.uid === frRecommendTarget);
+  const picker = target ? `<div class="pf-row" style="flex-wrap:wrap;margin:10px 0"><span style="flex:1 1 100%">Tell @${esc(target.name || "player")}: “I like this game, you should try it out!”</span><select id="frRecommendGame" style="flex:1 1 60%;min-width:180px"><option value="">Choose a game…</option>${gamePool.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select><button class="pf-play" data-send-rec>Send</button><button class="pf-rm" data-cancel-rec>Cancel</button><small style="flex:1 1 100%;color:var(--text-muted)">You can recommend each game to this friend once per day.</small></div>` : "";
+  const recommendationRows = frRecommendations.slice().sort((a, b) => (b.at && b.at.toMillis ? b.at.toMillis() : 0) - (a.at && a.at.toMillis ? a.at.toMillis() : 0)).map(r => {
+    const g = gamePool.find(game => game.id === r.game); if (!g) return "";
+    return `<div class="pf-row" style="flex-wrap:wrap"><span style="flex:1 1 60%"><b>@${esc(r.fromName || "friend")}</b> recommends <b>${esc(g.name)}</b><br><small style="color:var(--text-muted)">“I like this game, you should try it out!”</small></span><button class="pf-play" data-play-rec="${esc(g.id)}">Try it</button><button class="pf-rm" data-dismiss-rec="${esc(r.id)}" title="Dismiss">✕</button></div>`;
+  }).join("");
   frBody.innerHTML = `<div class="pf-top"><h3>👥 Friends</h3><button class="pf-x" data-close aria-label="Close">✕</button></div>
   ${usernamePrompt}
   ${myFriendUsername ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Find a friend</h4><div class="input-group"><input id="frSearch" maxlength="20" value="${esc(frSearchResult ? frSearchResult.username : "")}" placeholder="Search by username"></div><button data-search>Search</button>${frSearchMessage ? `<small style="display:block;color:var(--text-muted);margin-top:8px">${esc(frSearchMessage)}</small>` : ""}${searchCard}` : ""}
-  ${incoming.length ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Requests · ${incoming.length}</h4><div class="pf-list">${incoming.map(r => `<div class="pf-row"><span>@${esc(r.fromName || "player")}</span><button class="pf-play" data-acc="${esc(r.from)}" data-n="${esc(r.fromName || "player")}">Accept</button><button class="pf-rm" data-dec="${esc(r.from)}" title="Decline">✕</button></div>`).join("")}</div>` : ""}
-  ${outgoing.length ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Sent · ${outgoing.length}</h4><div class="pf-list">${outgoing.map(r => `<div class="pf-row"><span>@${esc(r.toName || "player")}<br><small style="color:var(--text-muted)">Waiting for acceptance</small></span><button class="pf-rm" data-cancel="${esc(r.to)}">Cancel</button></div>`).join("")}</div>` : ""}
-  <h4 class="pf-lbl" style="margin:18px 0 8px">Your friends</h4><div class="pf-list">${friends.length ? friends.map(f => `<div class="pf-row"><span>@${esc(f.name || "player")}</span><button class="pf-rm" data-rm="${esc(f.uid)}" title="Remove friend">✕</button></div>`).join("") : `<p class="pf-empty">No friends yet. Search for a username to send a request.</p>`}</div>`;
+  ${frIncoming.length ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Requests · ${frIncoming.length}</h4><div class="pf-list">${frIncoming.map(r => `<div class="pf-row"><span>@${esc(r.fromName || "player")}</span><button class="pf-play" data-acc="${esc(r.from)}" data-n="${esc(r.fromName || "player")}">Accept</button><button class="pf-rm" data-dec="${esc(r.from)}" title="Decline">✕</button></div>`).join("")}</div>` : ""}
+  ${frOutgoing.length ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Sent · ${frOutgoing.length}</h4><div class="pf-list">${frOutgoing.map(r => `<div class="pf-row"><span>@${esc(r.toName || "player")}<br><small style="color:var(--text-muted)">Waiting for acceptance</small></span><button class="pf-rm" data-cancel="${esc(r.to)}">Cancel</button></div>`).join("")}</div>` : ""}
+  ${recommendationRows ? `<h4 class="pf-lbl" style="margin:18px 0 8px">Game recommendations</h4><div class="pf-list">${recommendationRows}</div>` : ""}
+  <h4 class="pf-lbl" style="margin:18px 0 8px">Your friends</h4><div class="pf-list">${friendRows}</div>${picker}`;
 }
 window.openFriends = () => {
   if (isGuest || !auth.currentUser) { showGlassModal("Friends need an account.", { title: "Account Required", icon: "👥" }); return; }
@@ -2808,11 +2852,8 @@ window.openFriends = () => {
 };
 frOv.addEventListener("click", async e => {
   if (e.target === frOv || e.target.closest("[data-close]")) { frOv.classList.remove("is-open"); stopFriendSync(); return; }
-  const u = auth.currentUser;
-  if (!u) return;
-  if (e.target.closest("[data-open-profile]")) {
-    frOv.classList.remove("is-open"); stopFriendSync(); window.openProfile(); return;
-  }
+  const u = auth.currentUser; if (!u) return;
+  if (e.target.closest("[data-open-profile]")) { frOv.classList.remove("is-open"); stopFriendSync(); window.openProfile(); return; }
   if (e.target.closest("[data-search]")) {
     const term = (document.getElementById("frSearch").value || "").trim().toLowerCase();
     frSearchResult = null; frSearchMessage = "";
@@ -2833,7 +2874,7 @@ frOv.addEventListener("click", async e => {
         }
       } catch (er) { console.error("username search", er); frSearchMessage = "Couldn't search right now. Try again."; }
     }
-    await frRender(); return;
+    frRender(); return;
   }
   if (e.target.closest("[data-send]")) {
     if (!myFriendUsername || !frSearchResult) return;
@@ -2841,10 +2882,35 @@ frOv.addEventListener("click", async e => {
     try {
       const t = frSearchResult, reqRef = doc(db, "friendReqs", u.uid + "_" + t.uid);
       await setDoc(reqRef, { from: u.uid, to: t.uid, fromName: myFriendUsername, toName: t.username, at: serverTimestamp() });
-      frSearchMessage = `Request sent to @${t.username}.`;
-      frSearchResult = null;
+      frSearchMessage = `Request sent to @${t.username}.`; frSearchResult = null;
     } catch (er) { console.error("send friend request", er); frSearchMessage = "Couldn't send the request. Refresh and try again."; }
-    await frRender(); return;
+    frRender(); return;
+  }
+  if (e.target.closest("[data-recommend-to]")) { frRecommendTarget = e.target.closest("[data-recommend-to]").dataset.recommendTo; frRender(); return; }
+  if (e.target.closest("[data-cancel-rec]")) { frRecommendTarget = ""; frRender(); return; }
+  if (e.target.closest("[data-send-rec]")) {
+    const target = frFriends.find(f => f.uid === frRecommendTarget), game = gamePool.find(g => g.id === (document.getElementById("frRecommendGame") || {}).value);
+    if (!target || !game) { showGlassModal("Choose a game first.", { title: "Choose a game", icon: "🎮" }); return; }
+    const day = Math.floor(Date.now() / 86400000), rid = u.uid + "_" + game.id + "_" + day;
+    try {
+      await setDoc(doc(db, "friendRecs", target.uid, "items", rid), { from: u.uid, fromName: myFriendUsername, game: game.id, title: game.name, at: serverTimestamp() });
+      frRecommendTarget = "";
+      showGlassModal(`Sent to @${target.name}: “I like this game, you should try it out!”`, { title: "Recommendation sent", icon: "🎮" });
+    } catch (er) {
+      console.error("send game recommendation", er);
+      showGlassModal("Couldn't send. Check that you're still friends and that you haven't sent this game to them today.", { title: "Couldn't send", icon: "⚠️" });
+    }
+    frRender(); return;
+  }
+  if (e.target.closest("[data-play-rec]")) {
+    const game = gamePool.find(g => g.id === e.target.closest("[data-play-rec]").dataset.playRec);
+    if (game) { frOv.classList.remove("is-open"); stopFriendSync(); window.openGame(game.page, game.name); }
+    return;
+  }
+  if (e.target.closest("[data-dismiss-rec]")) {
+    const id = e.target.closest("[data-dismiss-rec]").dataset.dismissRec;
+    try { await deleteDoc(doc(db, "friendRecs", u.uid, "items", id)); } catch (er) { console.error("dismiss recommendation", er); }
+    return;
   }
   const accept = e.target.closest("[data-acc]"), decline = e.target.closest("[data-dec]"), cancel = e.target.closest("[data-cancel]"), remove = e.target.closest("[data-rm]"), btn = accept || decline || cancel || remove;
   if (!btn) return;
@@ -2870,7 +2936,6 @@ frOv.addEventListener("click", async e => {
       batch.delete(doc(db, "friends", u.uid, "list", f)); batch.delete(doc(db, "friends", f, "list", u.uid)); await batch.commit();
     }
   } catch (er) { console.error("friend action", er); showGlassModal("That friend action didn't go through. Refresh and try again.", { title: "Error", icon: "⚠️" }); }
-  await frRender();
 });
 
 /* ===== LIMITED EVENTS ===== */
