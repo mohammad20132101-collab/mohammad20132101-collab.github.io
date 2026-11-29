@@ -2308,7 +2308,7 @@ document.addEventListener("keydown", e => {
     themeOverlay.classList.remove("is-open");
     profOv.classList.remove("is-open");
     playtimeOverlay.classList.remove("is-open");
-    qOv.classList.remove("is-open"); if (qClaimUnsub) { qClaimUnsub(); qClaimUnsub = null; }
+    qOv.classList.remove("is-open"); stopQuestClaimCheck();
     const ro = document.getElementById("reqOverlay"); if (ro) ro.classList.remove("is-open");
     const fro = document.getElementById("frOverlay"); if (fro) { fro.classList.remove("is-open"); stopFriendSync(); }
   }
@@ -2333,7 +2333,7 @@ window.playGameOfDay = function () {
 
 window.logout = function () {
   stopFriendSync();
-  if (qClaimUnsub) { qClaimUnsub(); qClaimUnsub = null; }
+  stopQuestClaimCheck(); qClaimsState = "idle"; CL = new Set(); QBusy.clear();
   isGuest = false;
   XPDOC = null;
   EQ = {};
@@ -2450,7 +2450,7 @@ const QS = [["dp3", "d", "Play 3 games", 3, 30], ["ddiff3", "d", "Play 3 differe
   ["wp15", "w", "Play 15 games", 15, 100], ["wdiff7", "w", "Try 7 different games", 7, 100], ["wdq5", "w", "Claim 5 daily quests", 5, 80], ["wseason", "w", "Seasonal: play 10 games", 10, 120]];
 const qDay = () => Math.floor(Date.now() / 864e5), qWk = () => Math.floor((qDay() + 3) / 7);
 const qCid = id => (id[0] === "d" ? "d" + qDay() : "w" + qWk()) + "_" + id;
-let CL = new Set(), QBusy = new Set(), qClaimUnsub = null, qClaimsReady = false;
+let CL = new Set(), QBusy = new Set(), qClaimUnsub = null, qClaimsState = "idle", qClaimTimer = 0, qClaimLoadId = 0;
 document.body.insertAdjacentHTML("beforeend", `<div class="glass-modal-overlay" id="questOverlay"><div class="glass-modal" style="max-width:460px"><div class="glass-card-inner"><div class="glass-layer"></div><div class="glass-content" id="questBody" style="text-align:left;max-height:85vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg-solid)"></div></div></div></div>`);
 const qOv = document.getElementById("questOverlay"), qBody = document.getElementById("questBody");
 function qProg(id) {
@@ -2460,25 +2460,53 @@ function qProg(id) {
     wdq5: [...CL].filter(c => c[0] === "d" && Math.floor((+c.slice(1).split("_")[0] + 3) / 7) === qWk()).length }[id];
 }
 function qRender() {
-  qBody.innerHTML = `<div class="pf-top"><h3>📜 Quests</h3><button class="pf-x" data-close aria-label="Close">✕</button></div>` + ["d", "w"].map(t =>
+  qBody.innerHTML = `<div class="pf-top"><h3>📜 Quests</h3><button class="pf-x" data-close aria-label="Close">✕</button></div>
+    ${qClaimsState === "error" ? `<div class="pf-empty" style="margin:8px 0 14px">Couldn't check saved quest claims. Check your connection and Firestore rules, then <button class="pf-play" data-qretry>Retry</button>.</div>` : ""}` + ["d", "w"].map(t =>
     `<h4 class="pf-lbl" style="margin:14px 0 8px">${t === "d" ? "Daily · resets 00:00 UTC" : "Weekly · resets Monday 00:00 UTC"}</h4><div class="pf-list">` + QS.filter(a => a[1] === t && (a[0] !== "wseason" || CFG.season)).map(a => {
-      const p = Math.min(qProg(a[0]), a[3]), done = p >= a[3], cid = qCid(a[0]), got = CL.has(cid), busy = QBusy.has(cid);
-      return `<div class="pf-row quest-card" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[2]}<br><small style="color:var(--text-muted)">${p} / ${a[3]} · +${a[4]} XP</small></span><button class="pf-play" data-q="${a[0]}"${done && !got && !busy && qClaimsReady ? "" : " disabled"}>${got ? "Done" : busy ? "Claiming…" : !qClaimsReady ? "Checking…" : done ? "Claim XP" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[3] * 100}%"></i></div></div>`;
+      const p = Math.min(qProg(a[0]), a[3]), done = p >= a[3], cid = qCid(a[0]), got = CL.has(cid), busy = QBusy.has(cid), claimsReady = qClaimsState === "ready";
+      return `<div class="pf-row quest-card" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[2]}<br><small style="color:var(--text-muted)">${p} / ${a[3]} · +${a[4]} XP</small></span><button class="pf-play" data-q="${a[0]}"${done && !got && !busy && claimsReady ? "" : " disabled"}>${got ? "Done" : busy ? "Claiming…" : qClaimsState === "error" ? "Unavailable" : !claimsReady ? "Checking…" : done ? "Claim XP" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[3] * 100}%"></i></div></div>`;
     }).join("") + "</div>").join("");
 }
 window.addEventListener("pageshow", () => { if (qOv.classList.contains("is-open")) qRender(); });
 window.addEventListener("storage", e => { if (e.key === "riftQ" && qOv.classList.contains("is-open")) qRender(); });
+function stopQuestClaimCheck() {
+  clearTimeout(qClaimTimer); qClaimTimer = 0;
+  if (qClaimUnsub) { qClaimUnsub(); qClaimUnsub = null; }
+}
+function loadQuestClaims() {
+  const u = auth.currentUser; if (!u) return;
+  stopQuestClaimCheck();
+  const loadId = ++qClaimLoadId, ref = collection(db, "quests", u.uid, "claims");
+  qClaimsState = "loading"; qRender();
+  const apply = snap => {
+    if (loadId !== qClaimLoadId) return;
+    CL = new Set(snap.docs.map(d => d.id)); qClaimsState = "ready";
+    clearTimeout(qClaimTimer); qClaimTimer = 0; qRender();
+  };
+  const fail = e => {
+    if (loadId !== qClaimLoadId) return;
+    console.error("quest claims listener", e); qClaimsState = "error";
+    clearTimeout(qClaimTimer); qClaimTimer = 0; qRender();
+  };
+  qClaimUnsub = onSnapshot(ref, apply, fail);
+  // A listener can fail to deliver its first snapshot while the connection is stalled.
+  // Do a bounded one-time read so the UI always reaches ready or a retryable error state.
+  qClaimTimer = setTimeout(async () => {
+    if (loadId !== qClaimLoadId || qClaimsState !== "loading") return;
+    try {
+      const snap = await Promise.race([getDocs(ref), new Promise((_, reject) => setTimeout(() => reject(new Error("Quest status read timed out")), 8000))]);
+      if (loadId === qClaimLoadId && qClaimsState === "loading") apply(snap);
+    } catch (e) { fail(e); }
+  }, 5000);
+}
 window.openQuests = async function () {
   if (isGuest) { showGlassModal("Quests need an account.", { title: "Account Required", icon: "📜" }); return; }
-  qClaimsReady = false; qRender(); qOv.classList.add("is-open");
-  if (qClaimUnsub) qClaimUnsub();
-  qClaimUnsub = onSnapshot(collection(db, "quests", auth.currentUser.uid, "claims"), s => {
-    CL = new Set(s.docs.map(d => d.id)); qClaimsReady = true; qRender();
-  }, e => { console.error("quest claims", e); qClaimsReady = false; qRender(); showGlassModal("Couldn't load quest status. Check that the latest Firestore rules are published.", { title: "Quests unavailable", icon: "⚠️" }); });
+  if (!auth.currentUser) { qClaimsState = "error"; qRender(); qOv.classList.add("is-open"); return; }
+  qRender(); qOv.classList.add("is-open"); loadQuestClaims();
 };
 async function commitQuestClaim(x, c, r, kind) {
   const u = auth.currentUser;
-  if (!u || CL.has(c) || QBusy.has(c)) { qRender(); return; }
+  if (!u || qClaimsState !== "ready" || CL.has(c) || QBusy.has(c)) { qRender(); return; }
   QBusy.add(c); qRender();
   try {
     if (!XPDOC) await xpSync();
@@ -2507,7 +2535,8 @@ async function commitQuestClaim(x, c, r, kind) {
   } finally { QBusy.delete(c); qRender(); }
 }
 qOv.addEventListener("click", async e => {
-  if (e.target === qOv || e.target.closest("[data-close]")) { qOv.classList.remove("is-open"); if (qClaimUnsub) { qClaimUnsub(); qClaimUnsub = null; } return; }
+  if (e.target === qOv || e.target.closest("[data-close]")) { qOv.classList.remove("is-open"); stopQuestClaimCheck(); return; }
+  if (e.target.closest("[data-qretry]")) { loadQuestClaims(); return; }
   const b = e.target.closest("[data-q]"); if (!b || b.disabled) return;
   const x = QS.find(a => a[0] === b.dataset.q), c = qCid(x[0]);
   await commitQuestClaim(x, c, x[4], "Quest");
@@ -3144,7 +3173,8 @@ function evHTML() {
   const s = evState(ev), ends = new Date(); 
   return `<h4 class="pf-lbl" style="margin:14px 0 8px">${ev.n} · limited time</h4><div class="pf-list">` + ev.q.map(a => {
     const p = Math.min(a[4] ? s.p.length : s.n, a[2]), done = p >= a[2], cid = "e_" + a[0] + "_" + evKey(ev).slice(ev.id.length), got = CL.has(cid), busy = QBusy.has(cid);
-    return `<div class="pf-row quest-card" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[1]}<br><small style="color:var(--text-muted)">${p} / ${a[2]} · +${a[3]} XP</small></span><button class="pf-play" data-ev="${a[0]}"${done && !got && !busy && qClaimsReady ? "" : " disabled"}>${got ? "Done" : busy ? "Claiming…" : !qClaimsReady ? "Checking…" : done ? "Claim XP" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[2] * 100}%"></i></div></div>`;
+    const claimsReady = qClaimsState === "ready";
+    return `<div class="pf-row quest-card" style="flex-wrap:wrap"><span style="flex:1 1 60%">${a[1]}<br><small style="color:var(--text-muted)">${p} / ${a[2]} · +${a[3]} XP</small></span><button class="pf-play" data-ev="${a[0]}"${done && !got && !busy && claimsReady ? "" : " disabled"}>${got ? "Done" : busy ? "Claiming…" : qClaimsState === "error" ? "Unavailable" : !claimsReady ? "Checking…" : done ? "Claim XP" : "In progress"}</button><div class="pf-xp" style="flex:1 1 100%;margin:0"><i style="width:${p / a[2] * 100}%"></i></div></div>`;
   }).join("") + "</div>";
 }
 const _qr = qRender;
