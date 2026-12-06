@@ -195,6 +195,24 @@ footer p { color: var(--text-muted); margin: 0 0 16px 0; font-size: 0.9rem; }
 a { color: var(--text-muted); margin: 0 12px; cursor: pointer; text-decoration: none; font-size: 14px; }
 a:hover { color: var(--accent); }
 @media (max-width: 900px) { .game-card { width: calc(50% - 10px); } }
+
+.collections-section{margin:30px 0}.collections-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.collections-heading h2{margin:0}
+.collection-card{width:calc(33.333% - 14px);min-width:220px;padding:0;box-sizing:border-box;text-align:left}
+.collection-card .glass-content{padding:24px;min-width:0}.collection-card h3{margin:0 0 8px;overflow-wrap:anywhere;line-height:1.25}.collection-card p{color:var(--text-muted);font-size:13px;margin:0 0 16px}
+.collection-actions{align-items:center}.collection-actions button{min-width:0;flex:0 0 auto;padding:10px 16px;font-size:13px}
+.add-collection-game{position:absolute;bottom:16px;left:16px;z-index:10;display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:32px;height:32px;min-width:32px!important;margin:0;padding:0!important;border-radius:50%!important;background:rgba(0,0,0,.32)!important;color:var(--text-main)!important;border:1px solid rgba(255,255,255,.18)!important;font-size:19px!important;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer}
+.add-collection-game:hover{transform:scale(1.06);opacity:1}
+body.light-theme .add-collection-game{background:rgba(255,255,255,.72)!important;color:#334155!important;border-color:rgba(0,0,0,.15)!important}
+body[data-theme] .add-collection-game{border-color:var(--bd)!important}
+.collection-actions{display:flex;gap:8px;flex-wrap:wrap}.collection-actions .delete-collection,.remove-collection-game{background:rgba(239,68,68,.12);color:#f87171}
+.collection-games{display:flex;flex-direction:column;gap:8px;margin-top:14px}.collection-game-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--card-border);border-radius:12px;background:var(--input-bg)}.collection-game-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.collection-empty{color:var(--text-muted);padding:18px;text-align:center;width:100%}
+.collection-dialog{width:min(460px,calc(100vw - 32px));max-height:80vh;overflow:auto;color:var(--text-main);background:var(--bg-solid);border:1px solid var(--card-border);border-radius:20px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+.collection-dialog::backdrop{background:rgba(0,0,0,.68);backdrop-filter:blur(4px)}.collection-dialog h3{margin:0 0 14px}
+.collection-dialog input,.collection-dialog select{width:100%;box-sizing:border-box;padding:12px 14px;margin:6px 0 12px;border:1px solid var(--card-border);border-radius:12px;background:var(--input-bg);color:var(--input-text);font:inherit}
+.collection-dialog .dialog-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}.collection-dialog .secondary{background:var(--input-bg);color:var(--text-main);border:1px solid var(--card-border)}
+@media(max-width:900px){.collection-card{width:calc(50% - 10px)}}@media(max-width:600px){.collection-card{width:100%}}
+
 @media (max-width: 600px) { .game-card { width: 100%; } }
 
 #seasonTag { position: fixed; left: 16px; bottom: 14px; z-index: 5; font-size: 12px; font-weight: 600;
@@ -460,7 +478,15 @@ body.low-power .glass-layer{background:var(--bg-solid)}
 [data-f="frame_frost"]{outline:3px solid #bae6fd;outline-offset:3px;box-shadow:0 0 16px 3px rgba(186,230,253,.6)}
 .pf-title{margin-top:-6px;font-size:12.5px;font-weight:600;color:var(--text-muted)}
     #questBody .pf-row,#frBody .pf-row{background:rgba(128,128,128,.16)}
-  </style>
+  
+/* Compact collection cards */
+.collection-card .glass-content{display:block;min-height:0;padding:24px}
+.collection-card .collection-actions{display:flex;align-items:center;justify-content:flex-start;gap:10px;flex-wrap:wrap;margin-top:12px;width:100%}
+.collection-card .collection-actions button{width:auto!important;min-width:0!important;height:auto!important;flex:0 0 auto;padding:9px 15px!important;font-size:13px!important;line-height:1.25!important}
+.collection-card .collection-actions .delete-collection{background:rgba(239,68,68,.12)!important;color:#f87171!important;border:1px solid rgba(239,68,68,.18)!important}
+.collection-card .collection-actions [data-view]{background:var(--accent)!important;color:#fff!important}
+
+</style>
 </head>
 <body>
 
@@ -556,6 +582,11 @@ body.low-power .glass-layer{background:var(--bg-solid)}
     <section id="favoritesSection">
       <h2>⭐ Your Dashboard Favorites</h2>
       <div class="game-grid" id="favoritesGrid"></div>
+    </section>
+
+    <section class="collections-section" id="collectionsSection">
+      <div class="collections-heading"><h2>🗂️ My Collections</h2><button type="button" id="createCollectionBtn">＋ New Collection</button></div>
+      <div class="game-grid" id="collectionsGrid"></div>
     </section>
 
     <div class="game-grid" id="mainGameGridSkeleton"></div>
@@ -3545,6 +3576,27 @@ document.getElementById("reqSend").addEventListener("click", async () => {
 
   window.riftAch = { open: openPanel, earned: () => A.map(a => ({ icon: a.icon, name: a.name, t: tierOf(a), c: colOf(a) })).filter(x => x.t > 0) };
   touch();
+})();
+</script>
+
+
+<script type="module">
+(()=>{
+ const KEY="riftGameCollections",grid=document.getElementById("collectionsGrid"),source=document.getElementById("mainGameGrid");if(!grid||!source)return;
+ const read=()=>{try{let a=JSON.parse(localStorage.getItem(KEY)||"[]");return Array.isArray(a)?a:[]}catch(_){return[]}},save=a=>{try{localStorage.setItem(KEY,JSON.stringify(a))}catch(_){}};
+ const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const game=id=>{let card=[...source.querySelectorAll(".game-card")].find(x=>x.dataset.name===id);if(!card)return null;let b=card.querySelector(".game-info button"),m=(b?.getAttribute("onclick")||"").match(/openGame\('([^']+)'\s*,\s*'([^']+)'/),name=card.querySelector("h3")?.textContent.trim()||id;return{id,name,page:m?.[1]||"",title:m?.[2]||name}};
+ let data=read(),dlg=document.createElement("dialog");dlg.className="collection-dialog";document.body.appendChild(dlg);
+ function render(){data=read();grid.innerHTML=data.length?data.map(c=>'<article class="game-card collection-card"><div class="glass-card-inner"><div class="glass-layer"></div><div class="glass-content"><h3>'+esc(c.title)+'</h3><p>'+c.games.length+' game'+(c.games.length===1?'':'s')+'</p><div class="collection-actions"><button data-view="'+esc(c.id)+'">Open</button><button class="delete-collection" data-delete="'+esc(c.id)+'">Delete</button></div></div></div></article>').join(""):'<div class="collection-empty">Make a collection for games you want to keep together.</div>'}
+ function create(done){dlg.innerHTML='<h3>Create a collection</h3><label for="collTitle">Collection title</label><input id="collTitle" maxlength="40" placeholder="e.g. Puzzle games"><div class="dialog-actions"><button class="secondary" data-cancel>Cancel</button><button data-create>Create</button></div>';dlg.showModal();let input=dlg.querySelector("#collTitle");input.focus();dlg.querySelector("[data-cancel]").onclick=()=>dlg.close();dlg.querySelector("[data-create]").onclick=()=>{let title=input.value.trim();if(!title){input.focus();return}let c={id:globalThis.crypto?.randomUUID?.()||String(Date.now())+Math.random().toString(16).slice(2),title,games:[]};data=read();data.push(c);save(data);render();dlg.close();if(done)done(c)};input.onkeydown=e=>{if(e.key==="Enter")dlg.querySelector("[data-create]").click()}}
+ function add(id){let g=game(id);if(!g)return;data=read();if(!data.length){create(c=>{let a=read(),x=a.find(v=>v.id===c.id);if(x)x.games.push(g);save(a);render()});return}dlg.innerHTML='<h3>Add '+esc(g.name)+'</h3><label for="collSelect">Choose a collection</label><select id="collSelect">'+data.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.title)+'</option>').join("")+'</select><div class="dialog-actions"><button class="secondary" data-new>New collection</button><button class="secondary" data-cancel>Cancel</button><button data-add>Add game</button></div>';dlg.showModal();dlg.querySelector("[data-cancel]").onclick=()=>dlg.close();dlg.querySelector("[data-new]").onclick=()=>{dlg.close();create(c=>{let a=read(),x=a.find(v=>v.id===c.id);if(x)x.games.push(g);save(a);render()})};dlg.querySelector("[data-add]").onclick=()=>{let a=read(),c=a.find(v=>v.id===dlg.querySelector("#collSelect").value);if(c&&!c.games.some(x=>x.id===g.id))c.games.push(g);save(a);render();dlg.close()}}
+ function view(id){let c=read().find(x=>x.id===id);if(!c)return;dlg.innerHTML='<h3>'+esc(c.title)+'</h3><div class="collection-games">'+(c.games.length?c.games.map(g=>'<div class="collection-game-row"><span>'+esc(g.name)+'</span><div><button data-play="'+esc(g.id)+'">Play</button> <button class="remove-collection-game" data-remove="'+esc(g.id)+'">Remove</button></div></div>').join(""):'<p class="collection-empty">No games yet. Use “＋ Collection” on a game card to add one.</p>')+'</div><div class="dialog-actions"><button class="secondary" data-close>Close</button></div>';dlg.showModal();dlg.querySelector("[data-close]").onclick=()=>dlg.close();dlg.querySelectorAll("[data-play]").forEach(b=>b.onclick=()=>{let g=c.games.find(x=>x.id===b.dataset.play);if(g?.page)window.openGame(g.page,g.title||g.name)});dlg.querySelectorAll("[data-remove]").forEach(b=>b.onclick=()=>{let a=read(),x=a.find(v=>v.id===id);if(x)x.games=x.games.filter(g=>g.id!==b.dataset.remove);save(a);render();view(id)})}
+ function decorate(){source.querySelectorAll(".game-card").forEach(card=>{let info=card.querySelector(".game-info"),inner=card.querySelector(".glass-card-inner"),id=card.dataset.name;if(!info||!inner||!id||inner.querySelector(".add-collection-game"))return;let b=document.createElement("button");b.type="button";b.className="add-collection-game";b.textContent="＋";b.title="Add to a collection";b.setAttribute("aria-label","Add "+(card.querySelector("h3")?.textContent.trim()||"game")+" to a collection");b.dataset.addGame=id;inner.insertBefore(b,info)})}
+ document.getElementById("createCollectionBtn").onclick=()=>create();
+ grid.addEventListener("click",e=>{let v=e.target.closest("[data-view]"),d=e.target.closest("[data-delete]");if(v)view(v.dataset.view);if(d){save(read().filter(c=>c.id!==d.dataset.delete));render()}});
+ source.addEventListener("click",e=>{let b=e.target.closest("[data-add-game]");if(b)add(b.dataset.addGame)});
+ dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
+ new MutationObserver(decorate).observe(source,{childList:true,subtree:true});decorate();render();
 })();
 </script>
 
