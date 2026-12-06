@@ -486,6 +486,18 @@ body.low-power .glass-layer{background:var(--bg-solid)}
 .collection-card .collection-actions .delete-collection{background:rgba(239,68,68,.12)!important;color:#f87171!important;border:1px solid rgba(239,68,68,.18)!important}
 .collection-card .collection-actions [data-view]{background:var(--accent)!important;color:#fff!important}
 
+
+.game-details-dialog{width:min(520px,calc(100vw - 30px));max-height:82vh;overflow:auto;padding:0;border:1px solid var(--card-border);border-radius:24px;background:var(--bg-solid);color:var(--text-main);box-shadow:0 24px 70px rgba(0,0,0,.55)}
+.game-details-dialog::backdrop{background:rgba(4,6,14,.74);backdrop-filter:blur(7px)}
+.game-details-inner{position:relative;padding:30px;background:linear-gradient(145deg,var(--bg-solid),var(--bg-main))}
+.game-details-close{position:absolute;top:16px;right:16px;width:36px;height:36px;padding:0;border-radius:50%;background:var(--input-bg);border:1px solid var(--card-border);color:var(--text-main);font-size:18px}
+.game-details-kicker{color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin:4px 0 10px}
+.game-details-inner h2{font-size:27px;margin:0 48px 18px 0;overflow-wrap:anywhere}
+.game-details-tags{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.game-details-tags span{padding:7px 11px;border-radius:999px;background:var(--input-bg);border:1px solid var(--card-border);font-size:12px;color:var(--text-muted)}
+.game-details-description{font-size:15px;line-height:1.6;color:var(--text-muted);margin:0 0 24px}
+.game-details-play{width:100%;padding:13px 18px;font-size:15px}
+
 </style>
 </head>
 <body>
@@ -3597,6 +3609,71 @@ document.getElementById("reqSend").addEventListener("click", async () => {
  source.addEventListener("click",e=>{let b=e.target.closest("[data-add-game]");if(b)add(b.dataset.addGame)});
  dlg.addEventListener("click",e=>{if(e.target===dlg)dlg.close()});
  new MutationObserver(decorate).observe(source,{childList:true,subtree:true});decorate();render();
+})();
+</script>
+
+
+<script type="module">
+(()=>{
+ const esc=v=>String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const titleCase=v=>String(v).charAt(0).toUpperCase()+String(v).slice(1);
+ const dialog=document.createElement("dialog");dialog.className="game-details-dialog";document.body.appendChild(dialog);
+ const categoryDescription={
+  arcade:"A quick arcade-style game built around timing, movement, or chasing a high score.",
+  puzzle:"Solve a set of challenges using logic, patterns, and careful moves.",
+  strategy:"Plan ahead, make smart choices, and work toward the best outcome.",
+  board:"A board-style game for a relaxed solo or shared play session.",
+  word:"A word or typing challenge focused on vocabulary, spelling, or speed."
+ };
+ const exclusiveDescription={
+  "Rift Runner":"Run through the Rift, avoid hazards, and see how far you can get.",
+  "Rift Defense":"Defend your side of the Rift against incoming threats.",
+  "Rift Breaker":"Break through targets and obstacles in this RiftHub original.",
+  "Rift Whacker":"Test your timing as targets appear across the Rift.",
+  "Rift Match":"Find matching pieces and clear the board.",
+  "Rift Socket":"Connect the right pieces to complete the Rift challenge."
+ };
+ let current=null;
+ function launch(){
+  if(!current)return;
+  dialog.close();
+  const fn=window[current.fn];
+  if(typeof fn==="function")fn(current.page,current.name);
+ }
+ function show(card, launchData){
+  const name=launchData.name;
+  const category=card.dataset.category||(card.closest("#exclusivesContainer")?"Rift Exclusive":card.closest("#externalContainer")?"External Games":"Game");
+  const hint=card.querySelector(".control-hint-circle")?.getAttribute("title");
+  const controls=hint||((card.closest("#exclusivesContainer")||card.closest("#externalContainer"))?"Controls shown in game":"Controls shown in game");
+  const existing=card.querySelector(".game-info p")?.textContent.trim();
+  const desc=existing||exclusiveDescription[name]||categoryDescription[category]||(category==="External Games"?"Browse a collection of games and open one to play.":"Open this game to see its objective and start playing.");
+  current=launchData;
+  dialog.innerHTML='<div class="game-details-inner"><button class="game-details-close" type="button" aria-label="Close">×</button><div class="game-details-kicker">RIFT HUB · GAME DETAILS</div><h2>'+esc(name)+'</h2><div class="game-details-tags"><span>🎮 '+esc(titleCase(category))+'</span><span>⌨ '+esc(controls)+'</span></div><p class="game-details-description">'+esc(desc)+'</p><button class="game-details-play" type="button">'+(launchData.fn==="openExternal"?"Explore":"Play")+'</button></div>';
+  dialog.querySelector(".game-details-close").onclick=()=>dialog.close();
+  dialog.querySelector(".game-details-play").onclick=launch;
+  dialog.showModal();
+ }
+ function decorate(root=document){
+  root.querySelectorAll?.(".game-card:not(.collection-card)").forEach(card=>{
+   const info=card.querySelector(".game-info"), play=info?.querySelector("button[onclick]");
+   if(!play||play.classList.contains("card-open-details"))return;
+   const raw=play.getAttribute("onclick")||"";
+   const m=raw.match(/(?:window\.)?(openGame|openExclusive|openExternal)\('([^']+)'\s*,\s*'([^']+)'/);
+   if(!m)return;
+   play.dataset.launchFn=m[1];play.dataset.launchPage=m[2];play.dataset.launchName=m[3];
+   play.classList.add("card-open-details");play.textContent="Open";play.removeAttribute("onclick");
+   play.setAttribute("aria-label","Open details for "+m[3]);
+  });
+ }
+ document.addEventListener("click",e=>{
+  const b=e.target.closest(".card-open-details");if(!b)return;
+  const card=b.closest(".game-card");
+  show(card,{fn:b.dataset.launchFn,page:b.dataset.launchPage,name:b.dataset.launchName});
+ });
+ dialog.addEventListener("click",e=>{if(e.target===dialog)dialog.close()});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&dialog.open)dialog.close()});
+ decorate();
+ new MutationObserver(()=>decorate()).observe(document.body,{childList:true,subtree:true});
 })();
 </script>
 
